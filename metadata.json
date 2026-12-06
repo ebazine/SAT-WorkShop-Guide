@@ -1,0 +1,6 @@
+{
+  "name": "SAT Workshop Studio",
+  "description": "Complete facilitator command center combining Structured Analytic Techniques (SATs), Liberating Structures, Gamestorming, and Kaner's participatory methods with live interactive boards, timed session runner, AI workshop assist, and printable PDF packets.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

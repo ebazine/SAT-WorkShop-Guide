@@ -1,0 +1,244 @@
+import React, { useMemo, useState } from 'react';
+import { Plus, Search } from 'lucide-react';
+import { SAT_TO_BOARD } from '../data/referenceData';
+import { SAT_TECHNIQUES } from '../data/techniques';
+import type {
+  ActivityTag,
+  DiamondZoneId,
+  Methodology,
+  TechniqueFamily,
+} from '../types/workshop';
+import { zoneLabel } from '../utils/workshopLogic';
+
+interface LibraryViewProps {
+  onOpenTech: (techId: string) => void;
+  onAddToAgenda: (techId: string) => void;
+}
+
+const METHODOLOGY_TABS: Array<{ value: 'all' | Methodology; label: string }> = [
+  { value: 'all', label: 'All (36)' },
+  { value: 'SAT', label: 'SATs (28)' },
+  { value: 'Liberating Structures', label: 'Liberating Structures' },
+  { value: 'Gamestorming', label: 'Gamestorming' },
+  { value: 'Kaner Participatory', label: 'Kaner & Participatory' },
+];
+
+export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAgenda }) => {
+  const [search, setSearch] = useState('');
+  const [methodology, setMethodology] = useState<'all' | Methodology>('all');
+  const [activity, setActivity] = useState<'all' | ActivityTag>('all');
+  const [zone, setZone] = useState<'all' | DiamondZoneId>('all');
+  const [family, setFamily] = useState<'all' | TechniqueFamily>('all');
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return SAT_TECHNIQUES.filter((t) => {
+      if (methodology !== 'all' && t.methodology !== methodology) return false;
+      if (activity !== 'all' && !t.activities.includes(activity)) return false;
+      if (zone !== 'all' && t.zone !== zone) return false;
+      if (family !== 'all' && t.family !== family) return false;
+      if (
+        q &&
+        !`${t.name} ${t.methodology} ${t.family} ${t.summary} ${t.biases.join(' ')} ${t.rumelt} ${t.remoteTip}`
+          .toLowerCase()
+          .includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [search, methodology, activity, zone, family]);
+
+  const hasActiveFilter =
+    search.trim() !== '' ||
+    methodology !== 'all' ||
+    activity !== 'all' ||
+    zone !== 'all' ||
+    family !== 'all';
+
+  const resetFilters = () => {
+    setSearch('');
+    setMethodology('all');
+    setActivity('all');
+    setZone('all');
+    setFamily('all');
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-medium text-[#3730A3]">
+            28 SATs · 8 Participatory &amp; Gamestorming Methods
+          </p>
+          <h2 className="font-display text-2xl font-bold text-slate-900">
+            Complete Technique Library
+          </h2>
+          <p className="text-sm text-slate-600 mt-1">
+            Every technique includes step-by-step timed prompts, cognitive biases mitigated, remote
+            adaptations, and 1-click PDF instruction cards.
+          </p>
+        </div>
+        <div className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
+          Showing <span className="font-bold text-slate-900">{filtered.length}</span> of{' '}
+          {SAT_TECHNIQUES.length} techniques
+        </div>
+      </div>
+
+      {/* Interactive Segmented Methodology Bar + Filter Controls */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit max-w-full overflow-x-auto custom-scroll">
+          {METHODOLOGY_TABS.map((tab) => {
+            const active = methodology === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                onClick={() => setMethodology(tab.value)}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+          <div className="relative lg:col-span-4">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              aria-label="Search techniques"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search technique, bias, or remote tip..."
+              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
+            />
+          </div>
+          <select
+            aria-label="Filter by workshop activity"
+            value={activity}
+            onChange={(e) => setActivity(e.target.value as 'all' | ActivityTag)}
+            className="lg:col-span-3 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+          >
+            <option value="all">All Workshop Activities</option>
+            <option value="framing">Problem Framing &amp; Discovery</option>
+            <option value="assumptions">Challenging Assumptions</option>
+            <option value="diagnosis">Competing Explanations &amp; Root Cause</option>
+            <option value="stresstest">Stress-Testing &amp; Risk</option>
+            <option value="foresight">Future Scenarios &amp; Early Warning</option>
+            <option value="decision">Prioritizing &amp; Deciding</option>
+            <option value="alignment">Alignment &amp; Dialogue</option>
+          </select>
+          <select
+            aria-label="Filter by Diamond zone"
+            value={zone}
+            onChange={(e) => setZone(e.target.value as 'all' | DiamondZoneId)}
+            className="lg:col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+          >
+            <option value="all">All Diamond Zones</option>
+            <option value="divergent">Divergent Zone</option>
+            <option value="groan">Groan Zone</option>
+            <option value="convergent">Convergent Zone</option>
+            <option value="closure">Closure Zone</option>
+          </select>
+          <select
+            aria-label="Filter by technique family"
+            value={family}
+            onChange={(e) => setFamily(e.target.value as 'all' | TechniqueFamily)}
+            className="lg:col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+          >
+            <option value="all">All Families</option>
+            <option value="Exploration">Exploration</option>
+            <option value="Diagnostic">Diagnostic</option>
+            <option value="Reframing">Reframing</option>
+            <option value="Foresight">Foresight</option>
+            <option value="Decision Support">Decision Support</option>
+            <option value="Participatory Format">Participatory Format</option>
+          </select>
+          <button
+            type="button"
+            onClick={resetFilters}
+            disabled={!hasActiveFilter}
+            className="lg:col-span-1 px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 disabled:opacity-40 transition-colors cursor-pointer"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
+      {/* Cards Grid — Clean Zero-Pill Typographic Metadata */}
+      {filtered.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+          <p className="text-sm font-medium text-slate-700">
+            No techniques match your current filter combination.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+          >
+            Reset Filters
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((t) => {
+            const hasBoard = Boolean(SAT_TO_BOARD[t.id]);
+            return (
+              <article
+                key={t.id}
+                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-5 flex flex-col justify-between transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                    <span className="truncate">
+                      <span className="font-semibold text-slate-800">{t.methodology}</span>
+                      {' · '}
+                      {zoneLabel(t.zone)}
+                      {hasBoard ? ' · Live Board' : ''}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-700 tabular-nums shrink-0">
+                      {t.duration}m
+                    </span>
+                  </div>
+                  <h3 className="mt-2 font-display text-base font-bold text-slate-900">
+                    {t.name}
+                  </h3>
+                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{t.summary}</p>
+                  <p className="mt-3 text-[11px] text-slate-500">
+                    <span className="font-semibold text-slate-700">Mitigates: </span>
+                    {t.biases.slice(0, 3).join(', ')}
+                  </p>
+                </div>
+
+                <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenTech(t.id)}
+                    className="text-xs font-semibold text-[#3730A3] hover:text-[#312E81] transition-colors cursor-pointer"
+                  >
+                    Script &amp; PDF →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onAddToAgenda(t.id)}
+                    aria-label={`Add ${t.name} to agenda`}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white hover:bg-slate-900 hover:text-white hover:border-slate-900 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Agenda
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
