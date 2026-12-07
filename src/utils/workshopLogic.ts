@@ -87,6 +87,54 @@ export function addMinutesToClock(startHHMM: string, offsetMin: number): string 
   return `${hh}:${mm}`;
 }
 
+/** ACH penalties are stored as positive counts; show them as negatives without a "-0". */
+export function formatPenalty(score: number): string {
+  return score === 0 ? '0' : `−${score}`;
+}
+
+function clockToMinutes(hhmm: string): number | null {
+  const [h, m] = (hhmm || '').split(':').map((x) => parseInt(x, 10));
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return null;
+  return h * 60 + m;
+}
+
+export interface ScheduleDrift {
+  /** Positive = behind schedule, negative = ahead, 0 = within the active module's slot. */
+  minutes: number;
+  status: 'ahead' | 'ontime' | 'behind';
+  plannedEndClock: string;
+  projectedEndClock: string;
+}
+
+/**
+ * Compare the wall clock with the planned slot of the module the facilitator is running.
+ * Returns null when "now" is nowhere near the workshop window (e.g. preparing the day before).
+ */
+export function computeScheduleDrift(
+  agenda: WorkshopAgenda,
+  activeIdx: number,
+  nowMinutes: number
+): ScheduleDrift | null {
+  const start = clockToMinutes(agenda.startTime);
+  if (start === null || agenda.items.length === 0) return null;
+  const idx = Math.max(0, Math.min(activeIdx, agenda.items.length - 1));
+  const total = agenda.items.reduce((s, it) => s + it.duration, 0);
+  if (nowMinutes < start - 30 || nowMinutes > start + total + 90) return null;
+  const offset = agenda.items.slice(0, idx).reduce((s, it) => s + it.duration, 0);
+  const slotStart = start + offset;
+  const slotEnd = slotStart + agenda.items[idx].duration;
+  let minutes = 0;
+  if (nowMinutes > slotEnd) minutes = Math.round(nowMinutes - slotEnd);
+  else if (nowMinutes < slotStart) minutes = -Math.round(slotStart - nowMinutes);
+  const status = minutes > 0 ? 'behind' : minutes < 0 ? 'ahead' : 'ontime';
+  return {
+    minutes,
+    status,
+    plannedEndClock: addMinutesToClock(agenda.startTime, total),
+    projectedEndClock: addMinutesToClock(agenda.startTime, total + minutes),
+  };
+}
+
 export function zoneLabel(zone: AgendaZoneId): string {
   switch (zone) {
     case 'divergent':
@@ -473,7 +521,7 @@ export function buildFullSynthesisMarkdown(ws: WorkspaceSnapshot): string {
     '',
     '## 2. Analysis of Competing Hypotheses (ACH)',
     `**Question:** ${ws.ach.title}`,
-    `**Tentative Leader:** ${achResult.leaders.join(' / ')} (Inconsistency Penalty: -${achResult.minScore})`,
+    `**Tentative Leader:** ${achResult.leaders.join(' / ')} (Inconsistency Penalty: ${formatPenalty(achResult.minScore)})`,
     ...ws.ach.evidence.map(
       (e) => `- ${e.excluded ? '[EXCLUDED] ' : ''}${e.text} → [${e.ratings.join(' / ')}]`
     ),
@@ -511,7 +559,19 @@ export function buildFullSynthesisMarkdown(ws: WorkspaceSnapshot): string {
         `- **[${ind.status.toUpperCase()}]** ${ind.signal} *(Scenario: ${ind.scenario} · Owner: ${ind.owner || 'Unassigned'} · ${ind.cadence})* → Trigger: ${ind.triggerAction || 'TBD'}`
     ),
     '',
-    '## 9. Parking Lot & Actions',
+    '## 9. Keep · Develop · Stop · Start',
+    ...(ws.retro.prompt ? [`**Focus:** ${ws.retro.prompt}`] : []),
+    ...(['keep', 'develop', 'stop', 'start'] as const).flatMap((col) =>
+      [...ws.retro.cards]
+        .filter((c) => c.column === col)
+        .sort((a, b) => b.votes - a.votes)
+        .map(
+          (c) =>
+            `- **[${col.toUpperCase()}]** ${c.text} *(${c.votes} dot${c.votes === 1 ? '' : 's'}${c.owner ? ` · Owner: ${c.owner}` : ''})*`
+        )
+    ),
+    '',
+    '## 10. Parking Lot & Actions',
     ...ws.parkingLot.map(
       (p) => `- [${p.done ? 'x' : ' '}] **${p.tag}**${p.owner ? ` (${p.owner})` : ''}: ${p.text}`
     ),

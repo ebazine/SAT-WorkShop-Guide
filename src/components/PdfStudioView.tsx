@@ -43,7 +43,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
           </h2>
           <p className="text-sm text-slate-600 mt-1">
             Generate clean, multi-page downloadable PDFs directly from your live agenda, techniques,
-            and eight interactive workshop boards.
+            and interactive workshop boards.
           </p>
         </div>
 
@@ -89,7 +89,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            Reset Demo Data
+            Reset to Demo Data
           </button>
         </div>
       </div>
@@ -223,9 +223,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Post-Workshop Synthesis Report
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-              Compiles BLUF and all live data from your 8 Boards &amp; Parking Lot into an
+              Compiles BLUF and all live data from your boards &amp; Parking Lot into an
               executive-ready PDF: ACH leader, KAC buckets, Premortem risks, 2×2 Worlds, Bowtie,
-              PCFF, and Indicators.
+              PCFF, Indicators, and Keep · Develop · Stop · Start.
             </p>
           </div>
           <button

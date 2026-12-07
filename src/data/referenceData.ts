@@ -13,6 +13,8 @@ import type {
   PcffState,
   PdfMeta,
   PremortemState,
+  RetroColumn,
+  RetroState,
   WizardGoal,
   WizardRoomRisk,
 } from '../types/workshop';
@@ -160,6 +162,8 @@ export const SAT_TO_BOARD: Partial<Record<string, BoardId>> = {
   pcff: 'pcff',
   indicators: 'indicators',
 };
+
+export const BOARD_COUNT = 9;
 
 export const RISK_TO_SCRIPT: Record<WizardRoomRisk, string> = {
   dominance: 'filibuster',
@@ -910,6 +914,28 @@ export const INDICATORS_SAMPLE: IndicatorItem[] = [
     triggerAction: 'Shift 3 high-capacity partners to core multi-year funding track',
   },
 ];
+
+export const RETRO_COLUMNS: Array<{
+  id: RetroColumn;
+  label: string;
+  prompt: string;
+}> = [
+  { id: 'keep', label: 'Keep', prompt: 'What works well and should stay?' },
+  { id: 'develop', label: 'Develop', prompt: 'What works but needs strengthening?' },
+  { id: 'stop', label: 'Stop', prompt: 'What costs more than it gives?' },
+  { id: 'start', label: 'Start', prompt: 'What new practice should we try?' },
+];
+
+export const RETRO_SAMPLE: RetroState = {
+  prompt: 'How we plan, run and follow up on our strategic workshops',
+  cards: [
+    { id: 'r1', text: 'Silent card-writing before open discussion', column: 'keep', votes: 4, owner: '' },
+    { id: 'r2', text: 'Clear decision rule agreed with the sponsor in advance', column: 'keep', votes: 2, owner: '' },
+    { id: 'r3', text: 'Faster turnaround of the synthesis report after each session', column: 'develop', votes: 3, owner: 'Scribe' },
+    { id: 'r4', text: 'Status updates that could have been a short written note', column: 'stop', votes: 3, owner: '' },
+    { id: 'r5', text: 'A rotating devil’s advocate role in every review', column: 'start', votes: 2, owner: 'Facilitator' },
+  ],
+};
 
 export const PARKING_LOT_SAMPLE: ParkingLotItem[] = [
   {

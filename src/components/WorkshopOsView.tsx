@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowRight, Wand2 } from 'lucide-react';
 import {
+  BOARD_COUNT,
   DESIGN_PILLARS,
   DIAMOND_ZONES,
   ENERGY_BLOCKS,
@@ -53,7 +54,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
           </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
             Combine intelligence-grade Structured Analytic Techniques with participatory facilitation
-            methods. Build biologically paced agendas, project eight interactive boards live in the
+            methods. Build biologically paced agendas, project interactive boards live in the
             room, and export ready-to-print Facilitator Packets, Participant Workbooks, and
             Executive Synthesis PDFs.
           </p>
@@ -71,7 +72,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
               onClick={() => onNavigateTab('library')}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Browse 36 Techniques
+              Browse {SAT_TECHNIQUES.length} Techniques
               <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
             </button>
             <button
@@ -79,7 +80,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
               onClick={() => onNavigateTab('sandbox')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-slate-700 hover:text-slate-950 hover:bg-slate-100 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Open 8 Live Boards
+              Open {BOARD_COUNT} Live Boards
             </button>
             <button
               type="button"
@@ -215,7 +216,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 bg-[#F8FAFC] rounded-lg border border-slate-200 p-4">
             <svg
               viewBox="0 0 680 310"

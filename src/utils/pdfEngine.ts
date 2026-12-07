@@ -367,7 +367,9 @@ export function generateSynthesisReportPdf(ws: WorkspaceSnapshot): string {
   pdf.h2('2. Analysis of Competing Hypotheses (ACH)');
   const achResult = evaluateAch(ws.ach);
   pdf.para(`Question: ${ws.ach.title}`, 9.5, [15, 23, 42]);
-  const scoresText = ws.ach.hypotheses.map((h, i) => `${h} (-${achResult.scores[i]})`).join(' | ');
+  const scoresText = ws.ach.hypotheses
+    .map((h, i) => `${h} (${achResult.scores[i] === 0 ? '0' : `-${achResult.scores[i]}`})`)
+    .join(' | ');
   pdf.para(`Inconsistency Scores (Lower = Stronger Survivor): ${scoresText}`, 8.8, [55, 48, 163]);
   ws.ach.evidence.forEach((ev) =>
     pdf.bullet(`${ev.excluded ? '[EXCLUDED] ' : ''}${ev.text} -> [${ev.ratings.join(' / ')}]`)
@@ -416,7 +418,22 @@ export function generateSynthesisReportPdf(ws: WorkspaceSnapshot): string {
     )
   );
 
-  pdf.h2('9. Parking Lot & Action Owners');
+  if (ws.retro.cards.length > 0) {
+    pdf.h2('9. Keep / Develop / Stop / Start');
+    if (ws.retro.prompt) pdf.para(`Focus: ${ws.retro.prompt}`, 9.5, [15, 23, 42]);
+    (['keep', 'develop', 'stop', 'start'] as const).forEach((col) => {
+      const cards = [...ws.retro.cards]
+        .filter((c) => c.column === col)
+        .sort((a, b) => b.votes - a.votes);
+      if (cards.length === 0) return;
+      pdf.h3(col.charAt(0).toUpperCase() + col.slice(1));
+      cards.forEach((c) =>
+        pdf.bullet(`${c.text} (${c.votes} dots${c.owner ? ` | Owner: ${c.owner}` : ''})`)
+      );
+    });
+  }
+
+  pdf.h2(`${ws.retro.cards.length > 0 ? '10' : '9'}. Parking Lot & Action Owners`);
   ws.parkingLot.forEach((p) =>
     pdf.bullet(`[${p.done ? 'DONE' : 'OPEN'}] ${p.tag}${p.owner ? ` (${p.owner})` : ''}: ${p.text}`)
   );
