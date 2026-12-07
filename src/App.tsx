@@ -3,60 +3,55 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   CalendarClock,
+  Check,
   CheckCircle2,
+  ChevronsUpDown,
   Compass,
   FileDown,
+  Info,
+  Keyboard,
   Menu,
   MessageSquareWarning,
   ParkingSquare,
-  Pause,
-  Play,
   Presentation,
-  RotateCcw,
-  Timer,
-  Volume2,
-  VolumeX,
+  Redo2,
+  Search,
+  Undo2,
   Wand2,
   X,
 } from 'lucide-react';
 import { AgendaBuilderView } from './components/AgendaBuilderView';
+import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { GroanZoneView } from './components/GroanZoneView';
 import { GuidedWizardModal, type AiStarterKitPayload } from './components/GuidedWizardModal';
 import { LibraryView } from './components/LibraryView';
 import { LiveBoardsView } from './components/LiveBoardsView';
 import { ParkingLotDrawer } from './components/ParkingLotDrawer';
 import { PdfStudioView } from './components/PdfStudioView';
+import { PresenterTimer, RoomTimerCard } from './components/RoomTimerPanels';
+import { MOD_KEY, ShortcutsModal } from './components/ShortcutsModal';
 import { TechniqueModal } from './components/TechniqueModal';
+import { WorkshopManagerModal } from './components/WorkshopManagerModal';
 import { WorkshopOsView } from './components/WorkshopOsView';
-import {
-  ACH_SAMPLE,
-  BLUEPRINTS,
-  BOWTIE_SAMPLE,
-  CONVERGENCE_SAMPLE,
-  DEFAULT_PDF_META,
-  FUTURES_SAMPLE,
-  INDICATORS_SAMPLE,
-  KAC_SAMPLE,
-  PARKING_LOT_SAMPLE,
-  PCFF_SAMPLE,
-  PREMORTEM_SAMPLE,
-  RISK_TO_SCRIPT,
-} from './data/referenceData';
+import { BLUEPRINTS, BOARD_COUNT, RISK_TO_SCRIPT } from './data/referenceData';
 import { SAT_TECHNIQUES } from './data/techniques';
 import type {
   AgendaItem,
   BoardId,
+  SavedWorkshop,
   TabId,
   WizardConfig,
   WizardGoal,
   WizardGroupSize,
-  WorkshopAgenda,
+  WorkshopLibrary,
   WorkspaceSnapshot,
 } from './types/workshop';
+import { useHistoryState } from './utils/history';
 import {
   generateFacilitatorPacketPdf,
   generateParticipantWorkbookPdf,
@@ -64,76 +59,51 @@ import {
   generateSynthesisReportPdf,
   generateWallPostersPdf,
 } from './utils/pdfEngine';
+import { useRoomTimer } from './utils/useRoomTimer';
 import {
   buildAgendaMarkdown,
   buildFullSynthesisMarkdown,
+  formatMinutes,
   generateTailoredAgendaItems,
 } from './utils/workshopLogic';
+import {
+  createBlankWorkspace,
+  createBlueprintAgenda,
+  createDemoWorkspace,
+  createSavedWorkshop,
+  loadLibrary,
+  makeId,
+  normalizeWorkspace,
+  saveLibrary,
+  totalAgendaMinutes,
+  upsertActive,
+} from './utils/workspaceStore';
 
-const STORAGE_KEY = 'sat_workshop_studio_v4';
+type IconType = React.ComponentType<{ className?: string }>;
 
-function createBlueprintAgenda(bpId: string): WorkshopAgenda {
-  const bp = BLUEPRINTS.find((b) => b.id === bpId) ?? BLUEPRINTS[0];
-  return {
-    title: bp.title,
-    startTime: bp.startTime,
-    question: bp.question,
-    participants: bp.participants,
-    items: bp.items.map((it, idx) => ({ ...it, uid: `bp_${bp.id}_${idx}` })),
-  };
-}
-
-function createInitialWorkspace(): WorkspaceSnapshot {
-  return {
-    version: 4,
-    pdfMeta: { ...DEFAULT_PDF_META },
-    agenda: createBlueprintAgenda('strategy-sprint'),
-    ach: JSON.parse(JSON.stringify(ACH_SAMPLE)),
-    kac: JSON.parse(JSON.stringify(KAC_SAMPLE)),
-    premortem: JSON.parse(JSON.stringify(PREMORTEM_SAMPLE)),
-    futures: JSON.parse(JSON.stringify(FUTURES_SAMPLE)),
-    convergence: JSON.parse(JSON.stringify(CONVERGENCE_SAMPLE)),
-    bowtie: JSON.parse(JSON.stringify(BOWTIE_SAMPLE)),
-    pcff: JSON.parse(JSON.stringify(PCFF_SAMPLE)),
-    indicators: JSON.parse(JSON.stringify(INDICATORS_SAMPLE)),
-    parkingLot: JSON.parse(JSON.stringify(PARKING_LOT_SAMPLE)),
-  };
-}
-
-function loadInitialWorkspace(): WorkspaceSnapshot {
-  const defaults = createInitialWorkspace();
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const d = JSON.parse(raw);
-    return {
-      version: 4,
-      pdfMeta: d.pdfMeta ? { ...defaults.pdfMeta, ...d.pdfMeta } : defaults.pdfMeta,
-      agenda: d.agenda && Array.isArray(d.agenda.items) ? d.agenda : defaults.agenda,
-      ach: d.ach && Array.isArray(d.ach.hypotheses) ? d.ach : defaults.ach,
-      kac: Array.isArray(d.kac) ? d.kac : defaults.kac,
-      premortem: d.premortem && Array.isArray(d.premortem.items) ? d.premortem : defaults.premortem,
-      futures: d.futures && Array.isArray(d.futures.quadrants) ? d.futures : defaults.futures,
-      convergence:
-        d.convergence && Array.isArray(d.convergence.hnw) ? d.convergence : defaults.convergence,
-      bowtie: d.bowtie && Array.isArray(d.bowtie.left) ? d.bowtie : defaults.bowtie,
-      pcff: d.pcff && Array.isArray(d.pcff.pros) ? d.pcff : defaults.pcff,
-      indicators: Array.isArray(d.indicators) ? d.indicators : defaults.indicators,
-      parkingLot: Array.isArray(d.parkingLot) ? d.parkingLot : defaults.parkingLot,
-    };
-  } catch {
-    return defaults;
-  }
-}
-
-const NAV_ITEMS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'framework', label: 'Workshop OS', icon: Compass },
-  { id: 'library', label: 'Library (36)', icon: BookOpen },
-  { id: 'builder', label: 'Agenda & Runner', icon: CalendarClock },
-  { id: 'scripts', label: 'Groan Zone', icon: MessageSquareWarning },
-  { id: 'sandbox', label: 'Live Boards (8)', icon: Presentation },
-  { id: 'pdfstudio', label: 'PDF Studio', icon: FileDown },
+const NAV_GROUPS: Array<{ label: string; items: Array<{ id: TabId; label: string; icon: IconType }> }> = [
+  {
+    label: 'Plan',
+    items: [
+      { id: 'framework', label: 'Workshop OS', icon: Compass },
+      { id: 'library', label: 'Technique Library', icon: BookOpen },
+      { id: 'builder', label: 'Agenda & Runner', icon: CalendarClock },
+    ],
+  },
+  {
+    label: 'Facilitate',
+    items: [
+      { id: 'scripts', label: 'Groan Zone', icon: MessageSquareWarning },
+      { id: 'sandbox', label: 'Live Boards', icon: Presentation },
+    ],
+  },
+  {
+    label: 'Deliver',
+    items: [{ id: 'pdfstudio', label: 'PDF Studio', icon: FileDown }],
+  },
 ];
+
+const TAB_ORDER: TabId[] = ['framework', 'library', 'builder', 'scripts', 'sandbox', 'pdfstudio'];
 
 const TAB_BREADCRUMB: Record<TabId, string> = {
   framework: 'Workshop OS',
@@ -144,15 +114,78 @@ const TAB_BREADCRUMB: Record<TabId, string> = {
   pdfstudio: 'PDF & Export Studio',
 };
 
-function formatTimerClock(sec: number): string {
-  const safe = Math.max(0, sec);
-  const mm = String(Math.floor(safe / 60)).padStart(2, '0');
-  const ss = String(safe % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
+const BOARD_NAMES: Record<BoardId, string> = {
+  ach: 'ACH Matrix',
+  kac: 'Key Assumptions Check',
+  premortem: 'Premortem & Fragility',
+  futures: '2×2 Alternative Futures',
+  convergence: 'How-Now-Wow & Gradients',
+  bowtie: 'Bowtie Analysis',
+  pcff: 'Pros-Cons-Faults-Fixes',
+  indicators: 'Indicators & Signposts',
+  retro: 'Keep · Develop · Stop · Start',
+};
+
+type ToastTone = 'success' | 'info' | 'error';
+interface ToastState {
+  id: number;
+  msg: string;
+  tone: ToastTone;
+  action?: { label: string; run: () => void };
+}
+interface NotifyOptions {
+  tone?: ToastTone;
+  action?: { label: string; run: () => void };
+}
+
+function safeStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function groupLabel(size: WizardGroupSize): string {
+  return size === 'small' ? '4–8 participants' : size === 'medium' ? '9–16 participants' : '17–35+ participants';
+}
+
+function isTypingTarget(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+function downloadJson(payload: unknown, filename: string) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function slugify(text: string): string {
+  return (
+    text
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 48) || 'workshop'
+  );
 }
 
 export default function App() {
-  const [ws, setWs] = useState<WorkspaceSnapshot>(() => loadInitialWorkspace());
+  const [library, setLibrary] = useState<WorkshopLibrary>(() => loadLibrary(safeStorage()));
+  const history = useHistoryState<WorkspaceSnapshot>(
+    () => (library.workshops.find((w) => w.id === library.activeId) ?? library.workshops[0]).data
+  );
+  const ws = history.value;
+  const setWs = history.set;
+
   const [activeTab, setActiveTab] = useState<TabId>('framework');
   const [activeBoard, setActiveBoard] = useState<BoardId>('ach');
   const [projectionMode, setProjectionMode] = useState(false);
@@ -160,86 +193,58 @@ export default function App() {
   const [modalTechId, setModalTechId] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [parkingOpen, setParkingOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [selectedSituation, setSelectedSituation] = useState('filibuster');
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
 
   // Runner state
   const [runnerOpen, setRunnerOpen] = useState(false);
   const [runnerIdx, setRunnerIdx] = useState(0);
   const [runnerCheckedSteps, setRunnerCheckedSteps] = useState<Record<string, boolean>>({});
 
-  // Timer state
-  const [timerExpanded, setTimerExpanded] = useState(false);
-  const [timerTotalSec, setTimerTotalSec] = useState(900);
-  const [timerRemainSec, setTimerRemainSec] = useState(900);
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [timerSound, setTimerSound] = useState(true);
-  const [customMin, setCustomMin] = useState('12');
-
   // Toast
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const toastTimeout = useRef<number | null>(null);
 
-  const notify = useCallback((msg: string) => {
-    setToastMsg(msg);
+  const notify = useCallback((msg: string, opts: NotifyOptions = {}) => {
+    const id = Date.now();
+    setToast({ id, msg, tone: opts.tone ?? 'success', action: opts.action });
     if (toastTimeout.current) window.clearTimeout(toastTimeout.current);
-    toastTimeout.current = window.setTimeout(() => setToastMsg(null), 3000);
+    toastTimeout.current = window.setTimeout(
+      () => setToast((t) => (t?.id === id ? null : t)),
+      opts.action ? 6000 : 3000
+    );
   }, []);
 
-  // Persist workspace
+  const { undo, redo } = history;
+  const notifyUndoable = useCallback(
+    (msg: string) => notify(msg, { action: { label: 'Undo', run: undo } }),
+    [notify, undo]
+  );
+
+  const timer = useRoomTimer(
+    useCallback(() => notify('Time is up — transition to debrief.', { tone: 'info' }), [notify])
+  );
+
+  // Keep the library in sync with the active workshop (skip when nothing changed, e.g. after switching).
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ws));
-    } catch {
-      // ignore quota errors
-    }
+    setLibrary((lib) => {
+      const active = lib.workshops.find((w) => w.id === lib.activeId);
+      if (!active || active.data === ws) return lib;
+      return upsertActive(lib, ws);
+    });
   }, [ws]);
 
-  const playChime = useCallback(() => {
-    if (!timerSound) return;
-    try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      const ctx = new AudioCtx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.18);
-      gain.gain.setValueAtTime(0.14, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.85);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.9);
-    } catch {
-      // audio blocked
-    }
-  }, [timerSound]);
-
-  // Countdown tick
+  // Persist (debounced) whenever the library changes.
   useEffect(() => {
-    if (!timerRunning) return;
-    const id = window.setInterval(() => {
-      setTimerRemainSec((prev) => {
-        if (prev <= 1) {
-          setTimerRunning(false);
-          playChime();
-          notify('Time is up — transition to debrief.');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [timerRunning, playChime, notify]);
-
-  const setTimerMinutes = useCallback((mins: number, autoStart = false) => {
-    const clamped = Math.max(60, Math.min(10800, Math.round(mins * 60)));
-    setTimerTotalSec(clamped);
-    setTimerRemainSec(clamped);
-    setTimerRunning(autoStart);
-  }, []);
+    setSaveState('saving');
+    const id = window.setTimeout(() => {
+      setSaveState(saveLibrary(safeStorage(), library) ? 'saved' : 'error');
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [library]);
 
   const copyText = useCallback(
     (text: string, msg: string) => {
@@ -247,57 +252,207 @@ export default function App() {
         navigator.clipboard
           .writeText(text)
           .then(() => notify(msg))
-          .catch(() => notify('Unable to access clipboard'));
+          .catch(() => notify('Unable to access clipboard', { tone: 'error' }));
       } else {
-        notify('Clipboard unavailable in this browser');
+        notify('Clipboard unavailable in this browser', { tone: 'error' });
       }
     },
     [notify]
   );
 
-  const navigateTab = useCallback((tab: TabId) => {
-    setActiveTab(tab);
-    setMobileSidebarOpen(false);
-    if (tab !== 'sandbox') setProjectionMode(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const exitProjection = useCallback(() => {
+    setProjectionMode(false);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => undefined);
   }, []);
 
+  const navigateTab = useCallback(
+    (tab: TabId) => {
+      setActiveTab(tab);
+      setMobileSidebarOpen(false);
+      if (tab !== 'sandbox') exitProjection();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [exitProjection]
+  );
+
+  const enterProjection = useCallback(() => {
+    setActiveTab('sandbox');
+    setProjectionMode(true);
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) {
+      el.requestFullscreen().catch(() => undefined);
+    }
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const toggleProjection = useCallback(() => {
+    if (projectionMode) exitProjection();
+    else enterProjection();
+  }, [projectionMode, enterProjection, exitProjection]);
+
+  // Leaving browser fullscreen (e.g. with Esc) also leaves projection mode.
+  useEffect(() => {
+    const onFs = () => {
+      if (!document.fullscreenElement) setProjectionMode(false);
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
+
+  const resetRunner = useCallback(() => {
+    setRunnerIdx(0);
+    setRunnerCheckedSteps({});
+  }, []);
+
+  // ---------- Workshop library ----------
+  const openWorkshop = useCallback(
+    (id: string, msg?: string) => {
+      const target = library.workshops.find((w) => w.id === id);
+      if (!target) return;
+      setLibrary((lib) => ({ ...lib, activeId: id }));
+      history.reset(target.data);
+      resetRunner();
+      setRunnerOpen(false);
+      setManagerOpen(false);
+      notify(msg ?? `Opened “${target.data.agenda.title || 'Untitled Workshop'}”`);
+    },
+    [library.workshops, history, resetRunner, notify]
+  );
+
+  const addAndOpenWorkshop = useCallback(
+    (data: WorkspaceSnapshot, msg: string, tab: TabId = 'builder') => {
+      const w = createSavedWorkshop(data);
+      setLibrary((lib) => ({ activeId: w.id, workshops: [...lib.workshops, w] }));
+      history.reset(w.data);
+      resetRunner();
+      setRunnerOpen(false);
+      setManagerOpen(false);
+      navigateTab(tab);
+      notify(msg);
+    },
+    [history, resetRunner, navigateTab, notify]
+  );
+
+  const duplicateWorkshop = useCallback(
+    (id: string) => {
+      const src = id === library.activeId ? ws : library.workshops.find((w) => w.id === id)?.data;
+      if (!src) return;
+      const copy: WorkspaceSnapshot = JSON.parse(JSON.stringify(src));
+      copy.agenda.title = `${copy.agenda.title || 'Untitled Workshop'} (copy)`;
+      addAndOpenWorkshop(copy, 'Duplicated workshop', activeTab);
+    },
+    [library, ws, addAndOpenWorkshop, activeTab]
+  );
+
+  const deleteWorkshop = useCallback(
+    (id: string) => {
+      if (library.workshops.length <= 1) return;
+      const idx = library.workshops.findIndex((w) => w.id === id);
+      const removed = library.workshops[idx];
+      if (!removed) return;
+      const removedSnapshot: SavedWorkshop =
+        id === library.activeId ? { ...removed, data: ws } : removed;
+      const remaining = library.workshops.filter((w) => w.id !== id);
+      if (id === library.activeId) {
+        const next = [...remaining].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+        setLibrary({ activeId: next.id, workshops: remaining });
+        history.reset(next.data);
+        resetRunner();
+        setRunnerOpen(false);
+      } else {
+        setLibrary((lib) => ({ ...lib, workshops: lib.workshops.filter((w) => w.id !== id) }));
+      }
+      notify(`Deleted “${removed.data.agenda.title || 'Untitled Workshop'}”`, {
+        action: {
+          label: 'Undo',
+          run: () =>
+            setLibrary((lib) => {
+              if (lib.workshops.some((w) => w.id === removedSnapshot.id)) return lib;
+              const workshops = [...lib.workshops];
+              workshops.splice(Math.min(idx, workshops.length), 0, removedSnapshot);
+              return { ...lib, workshops };
+            }),
+        },
+      });
+    },
+    [library, ws, history, resetRunner, notify]
+  );
+
+  const readJsonFile = (file: File, onData: (d: unknown) => void, onError: () => void) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        onData(JSON.parse(String(reader.result)));
+      } catch {
+        onError();
+      }
+    };
+    reader.onerror = onError;
+    reader.readAsText(file);
+  };
+
+  const importAsNewWorkshop = useCallback(
+    (file: File) =>
+      readJsonFile(
+        file,
+        (d) => addAndOpenWorkshop(normalizeWorkspace(d, createBlankWorkspace()), `Imported “${file.name}”`),
+        () => notify('That file is not a valid workshop kit', { tone: 'error' })
+      ),
+    [addAndOpenWorkshop, notify]
+  );
+
+  // ---------- Workspace actions ----------
   const addSatToAgenda = useCallback(
     (techId: string) => {
       const t = SAT_TECHNIQUES.find((x) => x.id === techId);
       if (!t) return;
-      setWs((prev) => ({
-        ...prev,
-        agenda: {
-          ...prev.agenda,
-          items: [
-            ...prev.agenda.items,
-            {
-              uid: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-              type: 'sat',
-              techId: t.id,
-              title: t.name,
-              zone: t.zone,
-              duration: t.duration,
-              notes: t.summary,
-            },
-          ],
-        },
-      }));
-      notify(`Added “${t.name}” to Agenda`);
+      setWs(
+        (prev) => ({
+          ...prev,
+          agenda: {
+            ...prev.agenda,
+            items: [
+              ...prev.agenda.items,
+              {
+                uid: makeId('item'),
+                type: 'sat',
+                techId: t.id,
+                title: t.name,
+                zone: t.zone,
+                duration: t.duration,
+                notes: t.summary,
+              },
+            ],
+          },
+        }),
+        { checkpoint: true }
+      );
+      notifyUndoable(`Added “${t.name}” to the agenda`);
     },
-    [notify]
+    [setWs, notifyUndoable]
+  );
+
+  const deleteAgendaItem = useCallback(
+    (idx: number) => {
+      const item = ws.agenda.items[idx];
+      if (!item) return;
+      setWs(
+        (prev) => ({ ...prev, agenda: { ...prev.agenda, items: prev.agenda.items.filter((_, i) => i !== idx) } }),
+        { checkpoint: true }
+      );
+      notifyUndoable(`Removed “${item.title}”`);
+    },
+    [ws.agenda.items, setWs, notifyUndoable]
   );
 
   const loadBlueprint = useCallback(
     (bpId: string) => {
       const bp = BLUEPRINTS.find((b) => b.id === bpId) ?? BLUEPRINTS[0];
-      setWs((prev) => ({ ...prev, agenda: createBlueprintAgenda(bp.id) }));
-      setRunnerIdx(0);
-      setRunnerCheckedSteps({});
-      notify(`Loaded blueprint: ${bp.name}`);
+      setWs((prev) => ({ ...prev, agenda: createBlueprintAgenda(bp.id) }), { checkpoint: true });
+      resetRunner();
+      notifyUndoable(`Loaded blueprint: ${bp.name}`);
     },
-    [notify]
+    [setWs, resetRunner, notifyUndoable]
   );
 
   const handleQuickGenerate = useCallback(
@@ -334,265 +489,424 @@ export default function App() {
         ],
       };
       const [title, question] = titles[goal];
-      const grpLabel =
-        groupSize === 'small'
-          ? '4–8 participants'
-          : groupSize === 'medium'
-          ? '9–16 participants'
-          : '17–35+ participants';
-
-      setWs((prev) => ({
-        ...prev,
-        agenda: { title, startTime: '09:00', question, participants: grpLabel, items },
-      }));
-      setRunnerIdx(0);
-      setRunnerCheckedSteps({});
+      setWs(
+        (prev) => ({
+          ...prev,
+          agenda: { title, startTime: '09:00', question, participants: groupLabel(groupSize), items },
+        }),
+        { checkpoint: true }
+      );
+      resetRunner();
       navigateTab('builder');
-      notify('Generated tailored SAT + Participatory agenda');
+      notifyUndoable('Generated a tailored SAT + participatory agenda');
     },
-    [navigateTab, notify]
+    [setWs, resetRunner, navigateTab, notifyUndoable]
   );
 
   const handleWizardApply = useCallback(
     (config: WizardConfig, items: AgendaItem[], aiStarter?: AiStarterKitPayload | null) => {
-      const grpLabel =
-        config.groupSize === 'small'
-          ? '4–8 participants'
-          : config.groupSize === 'medium'
-          ? '9–16 participants'
-          : '17–35+ participants';
-
       setSelectedSituation(RISK_TO_SCRIPT[config.roomRisk] ?? 'groupthink');
+      const stamp = Date.now();
 
-      setWs((prev) => {
-        const next: WorkspaceSnapshot = {
-          ...prev,
-          pdfMeta: {
-            ...prev.pdfMeta,
-            org: config.org || prev.pdfMeta.org,
-            decisionRule: config.decisionRule,
-            bluf: aiStarter?.bluf ? String(aiStarter.bluf) : prev.pdfMeta.bluf,
-          },
-          agenda: {
-            title: config.topic || 'Tailored SAT Workshop',
-            startTime: config.startTime || '09:00',
-            question: config.focalQuestion || config.roughChallenge,
-            participants: grpLabel,
-            items,
-          },
-          ach: {
-            ...prev.ach,
-            title: config.focalQuestion || prev.ach.title,
-          },
-          premortem: {
-            ...prev.premortem,
-            plan: config.topic || prev.premortem.plan,
-          },
-          pcff: {
-            ...prev.pcff,
-            proposal: config.topic || prev.pcff.proposal,
-          },
-        };
+      setWs(
+        (prev) => {
+          const next: WorkspaceSnapshot = {
+            ...prev,
+            pdfMeta: {
+              ...prev.pdfMeta,
+              org: config.org || prev.pdfMeta.org,
+              decisionRule: config.decisionRule,
+              bluf: aiStarter?.bluf ? String(aiStarter.bluf) : prev.pdfMeta.bluf,
+            },
+            agenda: {
+              title: config.topic || 'Tailored SAT Workshop',
+              startTime: config.startTime || '09:00',
+              question: config.focalQuestion || config.roughChallenge,
+              participants: groupLabel(config.groupSize),
+              items,
+            },
+            ach: { ...prev.ach, title: config.focalQuestion || prev.ach.title },
+            premortem: { ...prev.premortem, plan: config.topic || prev.premortem.plan },
+            pcff: { ...prev.pcff, proposal: config.topic || prev.pcff.proposal },
+          };
 
-        if (aiStarter) {
-          if (Array.isArray(aiStarter.assumptions) && aiStarter.assumptions.length > 0) {
-            next.kac = aiStarter.assumptions.map((a, i) => ({
-              id: `aik_${Date.now()}_${i}`,
-              text: String(a.text || ''),
-              status:
-                a.status === 'solid' || a.status === 'caveated' || a.status === 'fragile'
-                  ? a.status
-                  : 'fragile',
-              opposite: String(a.opposite || ''),
-            }));
+          if (aiStarter) {
+            if (Array.isArray(aiStarter.assumptions) && aiStarter.assumptions.length > 0) {
+              next.kac = aiStarter.assumptions.map((a, i) => ({
+                id: `aik_${stamp}_${i}`,
+                text: String(a.text || ''),
+                status:
+                  a.status === 'solid' || a.status === 'caveated' || a.status === 'fragile'
+                    ? a.status
+                    : 'fragile',
+                opposite: String(a.opposite || ''),
+              }));
+            }
+            if (Array.isArray(aiStarter.hypotheses) && aiStarter.hypotheses.length >= 2) {
+              const hyps = aiStarter.hypotheses.slice(0, 5).map(String);
+              const evs =
+                Array.isArray(aiStarter.evidence) && aiStarter.evidence.length > 0
+                  ? aiStarter.evidence.map(String)
+                  : ['E1: Initial observation from pre-workshop brief'];
+              next.ach = {
+                title: config.focalQuestion || prev.ach.title,
+                hypotheses: hyps,
+                evidence: evs.map((ev, i) => ({
+                  id: `aie_${stamp}_${i}`,
+                  text: ev,
+                  excluded: false,
+                  ratings: hyps.map(() => '0'),
+                })),
+              };
+            }
+            if (Array.isArray(aiStarter.premortemCauses) && aiStarter.premortemCauses.length > 0) {
+              next.premortem = {
+                plan: config.topic || prev.premortem.plan,
+                items: aiStarter.premortemCauses.map((p, i) => ({
+                  id: `aip_${stamp}_${i}`,
+                  cause: String(p.cause || ''),
+                  votes: 1,
+                  fragility: p.fragility === 'catastrophic' ? 'catastrophic' : 'recoverable',
+                  fix: String(p.fix || ''),
+                  signpost: String(p.signpost || ''),
+                })),
+              };
+            }
+            if (aiStarter.bowtieEvent) {
+              next.bowtie = { ...prev.bowtie, event: String(aiStarter.bowtieEvent) };
+            }
+            if (Array.isArray(aiStarter.indicators) && aiStarter.indicators.length > 0) {
+              next.indicators = aiStarter.indicators.map((ind, i) => ({
+                id: `aii_${stamp}_${i}`,
+                signal: String(ind.signal || ''),
+                scenario: String(ind.scenario || 'Key Risk'),
+                status: 'watching',
+                owner: 'TBD',
+                cadence: String(ind.cadence || 'Monthly'),
+                triggerAction: String(ind.trigger || ''),
+              }));
+            }
           }
-          if (Array.isArray(aiStarter.hypotheses) && aiStarter.hypotheses.length >= 2) {
-            const hyps = aiStarter.hypotheses.slice(0, 5).map(String);
-            const evs =
-              Array.isArray(aiStarter.evidence) && aiStarter.evidence.length > 0
-                ? aiStarter.evidence.map(String)
-                : ['E1: Initial observation from pre-workshop brief'];
-            next.ach = {
-              title: config.focalQuestion || prev.ach.title,
-              hypotheses: hyps,
-              evidence: evs.map((ev, i) => ({
-                id: `aie_${Date.now()}_${i}`,
-                text: ev,
-                excluded: false,
-                ratings: hyps.map(() => '0'),
-              })),
-            };
-          }
-          if (Array.isArray(aiStarter.premortemCauses) && aiStarter.premortemCauses.length > 0) {
-            next.premortem = {
-              plan: config.topic || prev.premortem.plan,
-              items: aiStarter.premortemCauses.map((p, i) => ({
-                id: `aip_${Date.now()}_${i}`,
-                cause: String(p.cause || ''),
-                votes: 1,
-                fragility: p.fragility === 'catastrophic' ? 'catastrophic' : 'recoverable',
-                fix: String(p.fix || ''),
-                signpost: String(p.signpost || ''),
-              })),
-            };
-          }
-          if (aiStarter.bowtieEvent) {
-            next.bowtie = { ...prev.bowtie, event: String(aiStarter.bowtieEvent) };
-          }
-          if (Array.isArray(aiStarter.indicators) && aiStarter.indicators.length > 0) {
-            next.indicators = aiStarter.indicators.map((ind, i) => ({
-              id: `aii_${Date.now()}_${i}`,
-              signal: String(ind.signal || ''),
-              scenario: String(ind.scenario || 'Key Risk'),
-              status: 'watching',
-              owner: 'TBD',
-              cadence: String(ind.cadence || 'Monthly'),
-              triggerAction: String(ind.trigger || ''),
-            }));
-          }
-        }
 
-        if (config.hasOutsiders === 'no') {
-          const note = 'Invite 1–2 independent “outsiders” from another unit to disrupt groupthink';
-          if (!next.parkingLot.some((p) => p.text === note)) {
-            next.parkingLot = [
-              {
-                id: `pl_out_${Date.now()}`,
-                text: note,
-                tag: 'Action Item',
-                owner: 'Facilitator',
-                done: false,
-              },
-              ...next.parkingLot,
-            ];
+          if (config.hasOutsiders === 'no') {
+            const note = 'Invite 1–2 independent “outsiders” from another unit to disrupt groupthink';
+            if (!next.parkingLot.some((p) => p.text === note)) {
+              next.parkingLot = [
+                { id: `pl_out_${stamp}`, text: note, tag: 'Action Item', owner: 'Facilitator', done: false },
+                ...next.parkingLot,
+              ];
+            }
           }
-        }
-
-        return next;
-      });
-      setRunnerIdx(0);
-      setRunnerCheckedSteps({});
-      notify('Applied tailored workshop & synced live boards');
+          return next;
+        },
+        { checkpoint: true }
+      );
+      resetRunner();
+      notifyUndoable('Applied tailored workshop & synced live boards');
     },
-    [notify]
+    [setWs, resetRunner, notifyUndoable]
   );
 
   const exportJson = useCallback(() => {
-    const payload = JSON.stringify({ ...ws, exportedAt: new Date().toISOString() }, null, 2);
-    const blob = new Blob([payload], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'sat_workshop_kit.json';
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    notify('Saved sat_workshop_kit.json');
+    const filename = `sat_workshop_${slugify(ws.agenda.title)}.json`;
+    downloadJson({ ...ws, exportedAt: new Date().toISOString() }, filename);
+    notify(`Saved ${filename}`);
   }, [ws, notify]);
 
   const importJson = useCallback(
-    (file: File) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const d = JSON.parse(String(reader.result));
-          setWs((prev) => ({
-            version: 4,
-            pdfMeta: d.pdfMeta ? { ...prev.pdfMeta, ...d.pdfMeta } : prev.pdfMeta,
-            agenda: d.agenda && Array.isArray(d.agenda.items) ? d.agenda : prev.agenda,
-            ach: d.ach && Array.isArray(d.ach.hypotheses) ? d.ach : prev.ach,
-            kac: Array.isArray(d.kac) ? d.kac : prev.kac,
-            premortem:
-              d.premortem && Array.isArray(d.premortem.items) ? d.premortem : prev.premortem,
-            futures: d.futures && Array.isArray(d.futures.quadrants) ? d.futures : prev.futures,
-            convergence:
-              d.convergence && Array.isArray(d.convergence.hnw) ? d.convergence : prev.convergence,
-            bowtie: d.bowtie && Array.isArray(d.bowtie.left) ? d.bowtie : prev.bowtie,
-            pcff: d.pcff && Array.isArray(d.pcff.pros) ? d.pcff : prev.pcff,
-            indicators: Array.isArray(d.indicators) ? d.indicators : prev.indicators,
-            parkingLot: Array.isArray(d.parkingLot) ? d.parkingLot : prev.parkingLot,
-          }));
-          notify('Loaded workshop kit from JSON');
-        } catch {
-          notify('Invalid workshop JSON file');
-        }
-      };
-      reader.readAsText(file);
-    },
-    [notify]
+    (file: File) =>
+      readJsonFile(
+        file,
+        (d) => {
+          setWs((prev) => normalizeWorkspace(d, prev), { checkpoint: true });
+          notifyUndoable('Loaded workshop kit into this workshop');
+        },
+        () => notify('Invalid workshop JSON file', { tone: 'error' })
+      ),
+    [setWs, notify, notifyUndoable]
   );
 
   const pushKacToAch = useCallback(() => {
     const fragile = ws.kac.filter((k) => k.status === 'fragile');
     if (fragile.length === 0) {
-      notify('No Fragile assumptions to send');
+      notify('No Fragile assumptions to send', { tone: 'info' });
       return;
     }
-    let added = 0;
-    setWs((prev) => {
-      const existing = new Set(prev.ach.evidence.map((e) => e.text));
-      const additions = fragile
-        .map((f, idx) => {
-          const lbl = `A (KAC): ${f.text}`;
-          if (existing.has(lbl)) return null;
-          added += 1;
-          return {
-            id: `e_kac_${Date.now()}_${idx}`,
-            text: lbl,
-            excluded: false,
-            ratings: prev.ach.hypotheses.map(() => '0' as const),
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-      return {
-        ...prev,
-        ach: { ...prev.ach, evidence: [...prev.ach.evidence, ...additions] },
-      };
-    });
+    const existing = new Set(ws.ach.evidence.map((e) => e.text));
+    const additions = fragile
+      .map((f) => `A (KAC): ${f.text}`)
+      .filter((lbl) => !existing.has(lbl))
+      .map((lbl, idx) => ({
+        id: `e_kac_${Date.now()}_${idx}`,
+        text: lbl,
+        excluded: false,
+        ratings: ws.ach.hypotheses.map(() => '0' as const),
+      }));
     setActiveBoard('ach');
-    notify(added > 0 ? `Sent ${added} fragile assumption(s) to ACH` : 'Fragile assumptions already in ACH');
-  }, [ws.kac, notify]);
+    if (additions.length === 0) {
+      notify('Fragile assumptions are already in ACH', { tone: 'info' });
+      return;
+    }
+    setWs(
+      (prev) => ({ ...prev, ach: { ...prev.ach, evidence: [...prev.ach.evidence, ...additions] } }),
+      { checkpoint: true }
+    );
+    notifyUndoable(`Sent ${additions.length} fragile assumption(s) to ACH`);
+  }, [ws.kac, ws.ach, setWs, notify, notifyUndoable]);
 
   const pushPremortemToIndicators = useCallback(() => {
     const withSignpost = ws.premortem.items.filter((p) => p.signpost.trim() !== '');
     if (withSignpost.length === 0) {
-      notify('Add at least one signpost on Premortem rows first');
+      notify('Add at least one signpost on Premortem rows first', { tone: 'info' });
       return;
     }
-    let added = 0;
-    setWs((prev) => {
-      const existing = new Set(prev.indicators.map((i) => i.signal));
-      const newOnes = withSignpost
-        .map((p, idx) => {
-          const sig = p.signpost.trim();
-          if (existing.has(sig)) return null;
-          added += 1;
-          return {
-            id: `ind_pm_${Date.now()}_${idx}`,
-            signal: sig,
-            scenario: `Premortem: ${p.cause.slice(0, 48)}`,
-            status: 'watching' as const,
-            owner: 'Lead',
-            cadence: 'Monthly',
-            triggerAction: p.fix || 'Review contingency plan immediately',
-          };
-        })
-        .filter((x): x is NonNullable<typeof x> => x !== null);
-      return {
-        ...prev,
-        indicators: [...newOnes, ...prev.indicators],
-      };
-    });
+    const existing = new Set(ws.indicators.map((i) => i.signal));
+    const newOnes = withSignpost
+      .filter((p) => !existing.has(p.signpost.trim()))
+      .map((p, idx) => ({
+        id: `ind_pm_${Date.now()}_${idx}`,
+        signal: p.signpost.trim(),
+        scenario: `Premortem: ${p.cause.slice(0, 48)}`,
+        status: 'watching' as const,
+        owner: 'Lead',
+        cadence: 'Monthly',
+        triggerAction: p.fix || 'Review contingency plan immediately',
+      }));
     setActiveBoard('indicators');
-    notify(
-      added > 0
-        ? `Sent ${added} Premortem signpost(s) to Indicators Board`
-        : 'All Premortem signposts are already tracked'
-    );
-  }, [ws.premortem.items, notify]);
+    if (newOnes.length === 0) {
+      notify('All Premortem signposts are already tracked', { tone: 'info' });
+      return;
+    }
+    setWs((prev) => ({ ...prev, indicators: [...newOnes, ...prev.indicators] }), { checkpoint: true });
+    notifyUndoable(`Sent ${newOnes.length} Premortem signpost(s) to Indicators`);
+  }, [ws.premortem.items, ws.indicators, setWs, notify, notifyUndoable]);
+
+  const sendRetroToParkingLot = useCallback(() => {
+    const candidates = ws.retro.cards.filter((c) => c.column === 'develop' || c.column === 'start');
+    if (candidates.length === 0) {
+      notify('Add Develop or Start cards first', { tone: 'info' });
+      return;
+    }
+    const existing = new Set(ws.parkingLot.map((p) => p.text));
+    const newOnes = candidates
+      .map((c) => ({ c, text: `${c.column === 'start' ? 'Start' : 'Develop'}: ${c.text}` }))
+      .filter(({ text }) => !existing.has(text))
+      .map(({ c, text }, idx) => ({
+        id: `pl_retro_${Date.now()}_${idx}`,
+        text,
+        tag: 'Action Item' as const,
+        owner: c.owner,
+        done: false,
+      }));
+    if (newOnes.length === 0) {
+      notify('Those cards are already in the Parking Lot', { tone: 'info' });
+      return;
+    }
+    setWs((prev) => ({ ...prev, parkingLot: [...newOnes, ...prev.parkingLot] }), { checkpoint: true });
+    notifyUndoable(`Added ${newOnes.length} action(s) to the Parking Lot`);
+  }, [ws.retro.cards, ws.parkingLot, setWs, notify, notifyUndoable]);
+
+  const resetToDemo = useCallback(() => {
+    setWs(createDemoWorkspace(), { checkpoint: true });
+    resetRunner();
+    notifyUndoable('This workshop was reset to the demo kit');
+  }, [setWs, resetRunner, notifyUndoable]);
+
+  const downloadPdf = useCallback(
+    (kind: 'facilitator' | 'workbook' | 'synthesis' | 'posters') => {
+      const fn =
+        kind === 'facilitator'
+          ? generateFacilitatorPacketPdf(ws)
+          : kind === 'workbook'
+          ? generateParticipantWorkbookPdf(ws)
+          : kind === 'synthesis'
+          ? generateSynthesisReportPdf(ws)
+          : generateWallPostersPdf(ws.pdfMeta.org);
+      notify(`Downloaded ${fn}`);
+    },
+    [ws, notify]
+  );
+
+  const downloadTechPdf = useCallback(
+    (id: string) => {
+      const tech = SAT_TECHNIQUES.find((t) => t.id === id);
+      if (!tech) return;
+      notify(`Downloaded ${generateSingleTechPdf(tech, ws.pdfMeta.org)}`);
+    },
+    [ws.pdfMeta.org, notify]
+  );
+
+  const launchBoard = useCallback(
+    (b: BoardId) => {
+      setActiveBoard(b);
+      navigateTab('sandbox');
+    },
+    [navigateTab]
+  );
+
+  const startModuleTimer = useCallback(
+    (mins: number) => {
+      timer.setMinutes(mins, true);
+      notify(`Room timer started for ${mins} minutes`);
+    },
+    [timer, notify]
+  );
+
+  const anyModalOpen =
+    paletteOpen || wizardOpen || parkingOpen || managerOpen || shortcutsOpen || modalTechId !== null;
+
+  // ---------- Global keyboard shortcuts ----------
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+      if (mod && key === 'k') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+        return;
+      }
+      const typing = isTypingTarget(e.target);
+      if (mod && !e.altKey && (key === 'z' || key === 'y')) {
+        if (typing || anyModalOpen) return; // let fields keep their native undo
+        e.preventDefault();
+        if (key === 'y' || e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (typing || mod || e.altKey || anyModalOpen) return;
+      if (e.key === '?') {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (key === 't') {
+        timer.toggle();
+      } else if (key === 'p') {
+        setParkingOpen(true);
+      } else if (key === 'f') {
+        toggleProjection();
+      } else if (e.key === 'Escape' && projectionMode) {
+        exitProjection();
+      } else if (/^[1-6]$/.test(e.key)) {
+        navigateTab(TAB_ORDER[Number(e.key) - 1]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [anyModalOpen, undo, redo, timer, toggleProjection, projectionMode, exitProjection, navigateTab]);
+
+  // ---------- Command palette ----------
+  const commands = useMemo<PaletteCommand[]>(() => {
+    const list: PaletteCommand[] = [
+      { id: 'a-wizard', group: 'Actions', label: 'Open Guided Wizard', keywords: 'design tailor ai', run: () => setWizardOpen(true) },
+      { id: 'a-workshops', group: 'Actions', label: 'My workshops…', keywords: 'switch open manage library', run: () => setManagerOpen(true) },
+      {
+        id: 'a-new',
+        group: 'Actions',
+        label: 'New blank workshop',
+        keywords: 'create start fresh empty',
+        run: () => addAndOpenWorkshop(createBlankWorkspace(), 'Created a blank workshop'),
+      },
+      {
+        id: 'a-timer',
+        group: 'Actions',
+        label: timer.running ? 'Pause room timer' : 'Start room timer',
+        shortcut: 'T',
+        run: timer.toggle,
+      },
+      ...[5, 10, 15, 20, 30].map((m) => ({
+        id: `a-timer-${m}`,
+        group: 'Actions',
+        label: `Set room timer to ${m} minutes`,
+        keywords: 'countdown clock',
+        searchOnly: true,
+        run: () => timer.setMinutes(m),
+      })),
+      { id: 'a-parking', group: 'Actions', label: 'Open Parking Lot', shortcut: 'P', run: () => setParkingOpen(true) },
+      {
+        id: 'a-project',
+        group: 'Actions',
+        label: projectionMode ? 'Exit projection mode' : 'Project boards fullscreen',
+        shortcut: 'F',
+        keywords: 'present beamer screen',
+        run: toggleProjection,
+      },
+      {
+        id: 'a-runner',
+        group: 'Actions',
+        label: 'Launch live runner',
+        keywords: 'run session facilitate',
+        run: () => {
+          setRunnerOpen(true);
+          navigateTab('builder');
+        },
+      },
+      { id: 'a-undo', group: 'Actions', label: 'Undo last change', shortcut: `${MOD_KEY} Z`, run: undo },
+      { id: 'a-redo', group: 'Actions', label: 'Redo', shortcut: `${MOD_KEY} ⇧ Z`, run: redo },
+      { id: 'a-pdf-fac', group: 'Actions', label: 'Download Facilitator Packet (PDF)', keywords: 'export', run: () => downloadPdf('facilitator') },
+      { id: 'a-pdf-wb', group: 'Actions', label: 'Download Participant Workbook (PDF)', keywords: 'export handout', run: () => downloadPdf('workbook') },
+      { id: 'a-pdf-syn', group: 'Actions', label: 'Download Synthesis Report (PDF)', keywords: 'export report', run: () => downloadPdf('synthesis') },
+      { id: 'a-pdf-post', group: 'Actions', label: 'Download Wall Posters (PDF)', keywords: 'export print', run: () => downloadPdf('posters') },
+      {
+        id: 'a-md',
+        group: 'Actions',
+        label: 'Copy full report as Markdown',
+        keywords: 'export clipboard',
+        run: () => copyText(buildFullSynthesisMarkdown(ws), 'Copied full workshop report (.md)'),
+      },
+      { id: 'a-json', group: 'Actions', label: 'Save kit (.json backup)', keywords: 'export download', run: exportJson },
+      { id: 'a-keys', group: 'Actions', label: 'Keyboard shortcuts', shortcut: '?', run: () => setShortcutsOpen(true) },
+      ...TAB_ORDER.map((tab, i) => ({
+        id: `g-${tab}`,
+        group: 'Go to',
+        label: TAB_BREADCRUMB[tab],
+        shortcut: String(i + 1),
+        run: () => navigateTab(tab),
+      })),
+      ...(Object.keys(BOARD_NAMES) as BoardId[]).map((b, i) => ({
+        id: `b-${b}`,
+        group: 'Live boards',
+        label: `${i + 1}. ${BOARD_NAMES[b]}`,
+        keywords: 'board canvas',
+        run: () => launchBoard(b),
+      })),
+      ...library.workshops
+        .filter((w) => w.id !== library.activeId)
+        .map((w) => ({
+          id: `w-${w.id}`,
+          group: 'Workshops',
+          label: `Open “${w.data.agenda.title || 'Untitled Workshop'}”`,
+          hint: `${w.data.agenda.items.length} modules · ${formatMinutes(totalAgendaMinutes(w.data))}`,
+          keywords: 'workshop switch',
+          run: () => openWorkshop(w.id),
+        })),
+      ...SAT_TECHNIQUES.map((t) => ({
+        id: `t-${t.id}`,
+        group: 'Techniques',
+        label: t.name,
+        hint: `${t.methodology} · ${t.family} · ${t.duration} min`,
+        keywords: `${t.biases.join(' ')} ${t.activities.join(' ')} technique method`,
+        run: () => setModalTechId(t.id),
+      })),
+    ];
+    return list;
+  }, [
+    timer,
+    projectionMode,
+    toggleProjection,
+    navigateTab,
+    undo,
+    redo,
+    downloadPdf,
+    copyText,
+    ws,
+    exportJson,
+    launchBoard,
+    library,
+    openWorkshop,
+    addAndOpenWorkshop,
+  ]);
 
   const openParkingCount = ws.parkingLot.filter((p) => !p.done).length;
+  const agendaMinutes = totalAgendaMinutes(ws);
 
   const initialWizardConfig: WizardConfig = {
     topic: ws.agenda.title,
@@ -609,156 +923,148 @@ export default function App() {
     decisionRule: ws.pdfMeta.decisionRule,
   };
 
-  return (
-    <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
-      {/* Desktop Left Workspace Sidebar (Hidden in Projection Mode) */}
-      {!projectionMode && (
-        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 no-print z-30">
-          {/* Brand */}
-          <div className="h-16 px-5 border-b border-slate-200 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-              <Compass className="w-4 h-4" />
-            </div>
-            <span className="font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              SAT Workshop Studio
-            </span>
-          </div>
+  const navBadge = (id: TabId): string | null => {
+    if (id === 'library') return String(SAT_TECHNIQUES.length);
+    if (id === 'builder') return String(ws.agenda.items.length);
+    if (id === 'sandbox') return String(BOARD_COUNT);
+    return null;
+  };
 
-          {/* Primary Navigation */}
-          <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto custom-scroll" aria-label="Main sections">
-            {NAV_ITEMS.map((item) => {
+  const renderNav = (variant: 'desktop' | 'mobile') => (
+    <nav className="space-y-5" aria-label="Main sections">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label}>
+          <p className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+            {group.label}
+          </p>
+          <div className="space-y-0.5">
+            {group.items.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
+              const badge = navBadge(item.id);
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => navigateTab(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`group w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                   }`}
                 >
                   <span className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-indigo-300' : 'text-slate-400 group-hover:text-slate-600'}`} />
                     <span>{item.label}</span>
                   </span>
-                  {item.id === 'builder' && (
+                  {badge !== null && (
                     <span
-                      className={`font-mono text-[11px] tabular-nums ${
-                        active ? 'text-slate-300' : 'text-slate-400'
+                      className={`min-w-[22px] text-center rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                        active ? 'bg-white/15 text-slate-100' : 'bg-slate-100 text-slate-500 group-hover:bg-white'
                       }`}
                     >
-                      {ws.agenda.items.length}
+                      {badge}
                     </span>
                   )}
                 </button>
               );
             })}
-          </nav>
+          </div>
+        </div>
+      ))}
+      {variant === 'mobile' && <div className="h-1" />}
+    </nav>
+  );
 
-          {/* Compact Facilitator Timer & Parking Lot Dock */}
-          <div className="p-3 border-t border-slate-200 space-y-2.5 bg-[#F8FAFC]">
-            <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setTimerExpanded((v) => !v)}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-950 cursor-pointer"
-                >
-                  <Timer className="w-3.5 h-3.5 text-[#3730A3]" />
-                  <span>Room Timer</span>
-                </button>
-                <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {formatTimerClock(timerRemainSec)}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (timerRemainSec === 0) setTimerRemainSec(timerTotalSec);
-                    setTimerRunning((r) => !r);
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors cursor-pointer"
-                >
-                  {timerRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  {timerRunning ? 'Pause' : 'Start'}
-                </button>
-                <button
-                  type="button"
-                  aria-label="Reset room timer"
-                  onClick={() => {
-                    setTimerRunning(false);
-                    setTimerRemainSec(timerTotalSec);
-                  }}
-                  className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label={timerSound ? 'Mute timer chime' : 'Enable timer chime'}
-                  onClick={() => setTimerSound((s) => !s)}
-                  className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer"
-                >
-                  {timerSound ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-                </button>
-              </div>
-              {timerExpanded && (
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <div className="grid grid-cols-5 gap-1">
-                    {[5, 10, 15, 20, 30].map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setTimerMinutes(m)}
-                        className="py-1 rounded border border-slate-200 hover:bg-slate-100 text-[11px] font-mono font-semibold text-slate-700 cursor-pointer"
-                      >
-                        {m}m
-                      </button>
-                    ))}
-                  </div>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="number"
-                      min={1}
-                      max={180}
-                      aria-label="Custom timer minutes"
-                      value={customMin}
-                      onChange={(e) => setCustomMin(e.target.value)}
-                      className="w-16 px-2 py-1 rounded border border-slate-200 text-xs font-mono text-center tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const n = parseInt(customMin, 10);
-                        if (Number.isFinite(n) && n >= 1) setTimerMinutes(n);
-                      }}
-                      className="flex-1 py-1 rounded bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-800 cursor-pointer"
-                    >
-                      Set Min
-                    </button>
-                  </div>
-                </div>
-              )}
+  const workshopSwitcher = (
+    <button
+      type="button"
+      onClick={() => {
+        setMobileSidebarOpen(false);
+        setManagerOpen(true);
+      }}
+      className="w-full text-left rounded-xl border border-slate-200 bg-[#F8FAFC] hover:bg-white hover:border-slate-300 px-3 py-2.5 transition-colors cursor-pointer group"
+      aria-label="Switch or manage workshops"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+          Workshop {library.workshops.length > 1 ? `· ${library.workshops.length} saved` : ''}
+        </span>
+        <ChevronsUpDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700" />
+      </span>
+      <span className="mt-0.5 block text-[13px] font-bold text-slate-900 truncate">
+        {ws.agenda.title || 'Untitled Workshop'}
+      </span>
+      <span className="block text-[11px] text-slate-500 tabular-nums">
+        {ws.agenda.items.length} modules · {formatMinutes(agendaMinutes)}
+        {ws.pdfMeta.date ? ` · ${ws.pdfMeta.date}` : ''}
+      </span>
+    </button>
+  );
+
+  const parkingButton = (
+    <button
+      type="button"
+      onClick={() => {
+        setMobileSidebarOpen(false);
+        setParkingOpen(true);
+      }}
+      className="w-full flex items-center justify-between px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+    >
+      <span className="inline-flex items-center gap-2">
+        <ParkingSquare className="w-4 h-4 text-amber-700" />
+        Parking Lot
+      </span>
+      <span
+        className={`font-mono text-[11px] tabular-nums rounded-md px-1.5 py-0.5 ${
+          openParkingCount > 0 ? 'bg-amber-100 text-amber-800' : 'text-slate-500'
+        }`}
+      >
+        {openParkingCount} open
+      </span>
+    </button>
+  );
+
+  const ToastIcon = toast?.tone === 'error' ? AlertTriangle : toast?.tone === 'info' ? Info : CheckCircle2;
+
+  return (
+    <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+      {/* Desktop Sidebar (hidden in projection mode) */}
+      {!projectionMode && (
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 no-print z-30">
+          <div className="h-16 px-5 border-b border-slate-200 flex items-center gap-2.5 shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-900 to-[#3730A3] text-white flex items-center justify-center shrink-0 shadow-sm">
+              <Compass className="w-4 h-4" />
             </div>
+            <div className="leading-tight">
+              <span className="block font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
+                SAT Workshop Studio
+              </span>
+              <span className="block text-[10px] font-medium text-slate-400">Facilitator command center</span>
+            </div>
+          </div>
 
+          <div className="px-3 pt-3 space-y-2 shrink-0">
+            {workshopSwitcher}
             <button
               type="button"
-              onClick={() => setParkingOpen(true)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
+              onClick={() => setPaletteOpen(true)}
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:border-slate-300 text-xs text-slate-500 cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2">
-                <ParkingSquare className="w-4 h-4 text-amber-700" />
-                Parking Lot
-              </span>
-              <span className="font-mono text-xs text-slate-500 tabular-nums">
-                {openParkingCount} open
-              </span>
+              <Search className="w-3.5 h-3.5" />
+              <span className="flex-1 text-left">Search or jump to…</span>
+              <kbd className="font-mono text-[10px] text-slate-400 border border-slate-200 rounded px-1">
+                {MOD_KEY} K
+              </kbd>
             </button>
+          </div>
+
+          <div className="flex-1 px-3 py-4 overflow-y-auto custom-scroll">{renderNav('desktop')}</div>
+
+          <div className="p-3 border-t border-slate-200 space-y-2 bg-[#F8FAFC] shrink-0">
+            <RoomTimerCard timer={timer} />
+            {parkingButton}
           </div>
         </aside>
       )}
@@ -774,11 +1080,9 @@ export default function App() {
             if (e.target === e.currentTarget) setMobileSidebarOpen(false);
           }}
         >
-          <div className="w-64 bg-white h-full border-r border-slate-200 flex flex-col">
-            <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
-              <span className="font-display text-sm font-bold text-slate-900">
-                SAT Workshop Studio
-              </span>
+          <div className="w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col">
+            <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <span className="font-display text-sm font-bold text-slate-900">SAT Workshop Studio</span>
               <button
                 type="button"
                 aria-label="Close navigation menu"
@@ -788,39 +1092,13 @@ export default function App() {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex-1 p-3 space-y-1">
-              {NAV_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => navigateTab(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-colors ${
-                      active
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-3 border-t border-slate-200 space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileSidebarOpen(false);
-                  setParkingOpen(true);
-                }}
-                className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800"
-              >
-                <span>Parking Lot</span>
-                <span className="font-mono tabular-nums">{openParkingCount} open</span>
-              </button>
+            <div className="flex-1 overflow-y-auto custom-scroll p-3 space-y-4">
+              {workshopSwitcher}
+              {renderNav('mobile')}
+            </div>
+            <div className="p-3 border-t border-slate-200 space-y-2 bg-[#F8FAFC] shrink-0">
+              <RoomTimerCard timer={timer} />
+              {parkingButton}
             </div>
           </div>
         </div>
@@ -828,9 +1106,8 @@ export default function App() {
 
       {/* Main Content Shell */}
       <div className={`flex-1 flex flex-col min-w-0 ${projectionMode ? '' : 'lg:pl-64'}`}>
-        {/* Top Bar — Clean 3_saas_dashboard Contract: Breadcrumb Left + 1 Primary Action Right */}
         {!projectionMode && (
-          <header className="sticky top-0 z-20 h-16 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 no-print">
+          <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 no-print">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
@@ -840,23 +1117,80 @@ export default function App() {
               >
                 <Menu className="w-4 h-4" />
               </button>
-              <div className="flex items-center gap-2 text-xs sm:text-sm min-w-0">
-                <span className="font-display font-bold text-slate-900 truncate lg:hidden">
-                  <span className="sm:hidden">SAT Studio</span>
-                  <span className="hidden sm:inline">SAT Workshop Studio</span>
-                </span>
-                <span className="text-slate-400 hidden lg:inline">/</span>
-                <span className="font-semibold text-slate-800 whitespace-nowrap hidden sm:inline">
+              <div className="min-w-0 leading-tight">
+                <div className="text-[11px] font-medium text-slate-400 truncate max-w-[52vw] sm:max-w-[420px]">
+                  {ws.agenda.title || 'Untitled Workshop'}
+                </div>
+                <div className="text-sm font-bold font-display text-slate-900 whitespace-nowrap truncate">
                   {TAB_BREADCRUMB[activeTab]}
-                </span>
-                <span className="text-slate-300 hidden xl:inline">·</span>
-                <span className="text-slate-500 truncate hidden xl:inline max-w-[360px]">
-                  {ws.agenda.title}
-                </span>
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <span
+                className={`hidden md:inline-flex items-center gap-1 text-[11px] font-medium mr-1 ${
+                  saveState === 'error' ? 'text-rose-600' : 'text-slate-400'
+                }`}
+                role="status"
+                aria-live="polite"
+                title={
+                  saveState === 'error'
+                    ? 'Browser storage is full or blocked — use Save kit (.json) to keep a copy'
+                    : 'Changes are saved in this browser'
+                }
+              >
+                {saveState === 'error' ? (
+                  <>
+                    <AlertTriangle className="w-3 h-3" /> Not saved
+                  </>
+                ) : saveState === 'saving' ? (
+                  'Saving…'
+                ) : (
+                  <>
+                    <Check className="w-3 h-3" /> Saved
+                  </>
+                )}
+              </span>
+              <div className="hidden sm:inline-flex rounded-lg border border-slate-200 bg-white">
+                <button
+                  type="button"
+                  onClick={undo}
+                  disabled={!history.canUndo}
+                  aria-label="Undo"
+                  title={`Undo (${MOD_KEY}+Z)`}
+                  className="p-2 text-slate-600 hover:text-slate-950 hover:bg-slate-50 rounded-l-lg disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={redo}
+                  disabled={!history.canRedo}
+                  aria-label="Redo"
+                  title={`Redo (${MOD_KEY}+Shift+Z)`}
+                  className="p-2 text-slate-600 hover:text-slate-950 hover:bg-slate-50 rounded-r-lg border-l border-slate-200 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                aria-label="Search and commands"
+                className="lg:hidden p-2 rounded-lg border border-slate-200 bg-white text-slate-600"
+              >
+                <Search className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(true)}
+                aria-label="Keyboard shortcuts"
+                title="Keyboard shortcuts (?)"
+                className="hidden lg:inline-flex p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-slate-900 cursor-pointer"
+              >
+                <Keyboard className="w-3.5 h-3.5" />
+              </button>
               <button
                 type="button"
                 onClick={() => setParkingOpen(true)}
@@ -869,7 +1203,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setWizardOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
               >
                 <Wand2 className="w-3.5 h-3.5" />
                 <span>
@@ -880,7 +1214,6 @@ export default function App() {
           </header>
         )}
 
-        {/* Active View Viewport */}
         <main
           className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 ${
             projectionMode ? 'max-w-[1600px]' : 'max-w-6xl'
@@ -902,36 +1235,22 @@ export default function App() {
           {activeTab === 'builder' && (
             <AgendaBuilderView
               agenda={ws.agenda}
+              workshopDate={ws.pdfMeta.date}
               runnerOpen={runnerOpen}
               runnerIdx={runnerIdx}
               runnerCheckedSteps={runnerCheckedSteps}
-              onUpdateAgenda={(updater) =>
-                setWs((prev) => ({ ...prev, agenda: updater(prev.agenda) }))
-              }
+              onUpdateAgenda={(updater) => setWs((prev) => ({ ...prev, agenda: updater(prev.agenda) }))}
+              onDeleteItem={deleteAgendaItem}
               onLoadBlueprint={loadBlueprint}
               onAddSat={addSatToAgenda}
               onOpenTech={setModalTechId}
               onToggleRunner={() => setRunnerOpen((o) => !o)}
               onSetRunnerIdx={setRunnerIdx}
-              onToggleRunnerStep={(key) =>
-                setRunnerCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }))
-              }
-              onStartModuleTimer={(mins) => {
-                setTimerExpanded(true);
-                setTimerMinutes(mins, true);
-                notify(`Room timer started for ${mins} minutes`);
-              }}
-              onLaunchBoard={(b) => {
-                setActiveBoard(b);
-                navigateTab('sandbox');
-              }}
-              onDownloadFacilitatorPdf={() => {
-                const fn = generateFacilitatorPacketPdf(ws);
-                notify(`Downloaded ${fn}`);
-              }}
-              onCopyMarkdown={() =>
-                copyText(buildAgendaMarkdown(ws.agenda, ws.pdfMeta), 'Copied Agenda Markdown!')
-              }
+              onToggleRunnerStep={(key) => setRunnerCheckedSteps((prev) => ({ ...prev, [key]: !prev[key] }))}
+              onStartModuleTimer={startModuleTimer}
+              onLaunchBoard={launchBoard}
+              onDownloadFacilitatorPdf={() => downloadPdf('facilitator')}
+              onCopyMarkdown={() => copyText(buildAgendaMarkdown(ws.agenda, ws.pdfMeta), 'Copied agenda Markdown')}
               onExportJson={exportJson}
               onImportJson={importJson}
             />
@@ -949,7 +1268,7 @@ export default function App() {
             <LiveBoardsView
               activeBoard={activeBoard}
               projectionMode={projectionMode}
-              onToggleProjection={() => setProjectionMode((p) => !p)}
+              onToggleProjection={toggleProjection}
               onSelectBoard={setActiveBoard}
               ach={ws.ach}
               onUpdateAch={(u) => setWs((p) => ({ ...p, ach: u(p.ach) }))}
@@ -969,14 +1288,14 @@ export default function App() {
               onUpdatePcff={(u) => setWs((p) => ({ ...p, pcff: u(p.pcff) }))}
               indicators={ws.indicators}
               onUpdateIndicators={(u) => setWs((p) => ({ ...p, indicators: u(p.indicators) }))}
-              onExportSynthesisPdf={() => {
-                const fn = generateSynthesisReportPdf(ws);
-                notify(`Downloaded ${fn}`);
-              }}
-              onCopyFullReport={() =>
-                copyText(buildFullSynthesisMarkdown(ws), 'Copied Full Workshop Report (.md)!')
+              retro={ws.retro}
+              onUpdateRetro={(u) => setWs((p) => ({ ...p, retro: u(p.retro) }))}
+              onSendRetroToParkingLot={sendRetroToParkingLot}
+              onExportSynthesisPdf={() => downloadPdf('synthesis')}
+              onCopyFullReport={() => copyText(buildFullSynthesisMarkdown(ws), 'Copied full workshop report (.md)')}
+              onNotify={(msg) =>
+                /^(Loaded|Started|Cleared)\b/.test(msg) ? notifyUndoable(msg) : notify(msg, { tone: 'info' })
               }
-              onNotify={notify}
             />
           )}
 
@@ -984,43 +1303,34 @@ export default function App() {
             <PdfStudioView
               pdfMeta={ws.pdfMeta}
               onUpdatePdfMeta={(u) => setWs((p) => ({ ...p, pdfMeta: u(p.pdfMeta) }))}
-              onDownloadFacilitator={() => {
-                const fn = generateFacilitatorPacketPdf(ws);
-                notify(`Downloaded ${fn}`);
-              }}
-              onDownloadWorkbook={() => {
-                const fn = generateParticipantWorkbookPdf(ws);
-                notify(`Downloaded ${fn}`);
-              }}
-              onDownloadSynthesis={() => {
-                const fn = generateSynthesisReportPdf(ws);
-                notify(`Downloaded ${fn}`);
-              }}
-              onDownloadSingleTech={(id) => {
-                const tech = SAT_TECHNIQUES.find((t) => t.id === id);
-                if (!tech) return;
-                const fn = generateSingleTechPdf(tech, ws.pdfMeta.org);
-                notify(`Downloaded ${fn}`);
-              }}
-              onDownloadPosters={() => {
-                const fn = generateWallPostersPdf(ws.pdfMeta.org);
-                notify(`Downloaded ${fn}`);
-              }}
-              onCopyFullReport={() =>
-                copyText(buildFullSynthesisMarkdown(ws), 'Copied Full Synthesis Report (.md)!')
-              }
+              onDownloadFacilitator={() => downloadPdf('facilitator')}
+              onDownloadWorkbook={() => downloadPdf('workbook')}
+              onDownloadSynthesis={() => downloadPdf('synthesis')}
+              onDownloadSingleTech={downloadTechPdf}
+              onDownloadPosters={() => downloadPdf('posters')}
+              onCopyFullReport={() => copyText(buildFullSynthesisMarkdown(ws), 'Copied full synthesis report (.md)')}
               onExportJson={exportJson}
               onImportJson={importJson}
-              onResetDemo={() => {
-                setWs(createInitialWorkspace());
-                setRunnerIdx(0);
-                setRunnerCheckedSteps({});
-                notify('Workspace restored to default demo kit');
-              }}
+              onResetDemo={resetToDemo}
             />
           )}
         </main>
       </div>
+
+      {/* Presenter timer while projecting (the sidebar timer is hidden then) */}
+      {projectionMode && (
+        <PresenterTimer
+          timer={timer}
+          currentModule={
+            runnerOpen && ws.agenda.items[runnerIdx]
+              ? { title: ws.agenda.items[runnerIdx].title, index: runnerIdx, total: ws.agenda.items.length }
+              : null
+          }
+          openParkingCount={openParkingCount}
+          onOpenParking={() => setParkingOpen(true)}
+          onExitProjection={exitProjection}
+        />
+      )}
 
       {/* Modals & Drawers */}
       <TechniqueModal
@@ -1028,16 +1338,8 @@ export default function App() {
         onClose={() => setModalTechId(null)}
         onSelectTech={setModalTechId}
         onAddToAgenda={addSatToAgenda}
-        onDownloadPdf={(id) => {
-          const tech = SAT_TECHNIQUES.find((t) => t.id === id);
-          if (!tech) return;
-          const fn = generateSingleTechPdf(tech, ws.pdfMeta.org);
-          notify(`Downloaded ${fn}`);
-        }}
-        onLaunchBoard={(board) => {
-          setActiveBoard(board);
-          navigateTab('sandbox');
-        }}
+        onDownloadPdf={downloadTechPdf}
+        onLaunchBoard={launchBoard}
       />
 
       <GuidedWizardModal
@@ -1046,70 +1348,100 @@ export default function App() {
         onClose={() => setWizardOpen(false)}
         onApply={handleWizardApply}
         onNavigateTab={navigateTab}
-        onLaunchBoard={(b) => {
-          setActiveBoard(b);
-          navigateTab('sandbox');
-        }}
+        onLaunchBoard={launchBoard}
         onLaunchRunner={() => {
           setRunnerOpen(true);
           setRunnerIdx(0);
           navigateTab('builder');
         }}
-        onDownloadPdf={() => {
-          const fn = generateFacilitatorPacketPdf(ws);
-          notify(`Downloaded ${fn}`);
-        }}
+        onDownloadPdf={() => downloadPdf('facilitator')}
       />
 
       <ParkingLotDrawer
         open={parkingOpen}
         items={ws.parkingLot}
         onClose={() => setParkingOpen(false)}
-        onAdd={(text, tag, owner) => {
-          setWs((prev) => ({
-            ...prev,
-            parkingLot: [
-              { id: `pl_${Date.now()}`, text, tag, owner, done: false },
-              ...prev.parkingLot,
-            ],
-          }));
-        }}
+        onAdd={(text, tag, owner) =>
+          setWs(
+            (prev) => ({
+              ...prev,
+              parkingLot: [{ id: makeId('pl'), text, tag, owner, done: false }, ...prev.parkingLot],
+            }),
+            { checkpoint: true }
+          )
+        }
         onToggle={(id) =>
           setWs((prev) => ({
             ...prev,
-            parkingLot: prev.parkingLot.map((it) =>
-              it.id === id ? { ...it, done: !it.done } : it
-            ),
+            parkingLot: prev.parkingLot.map((it) => (it.id === id ? { ...it, done: !it.done } : it)),
           }))
         }
-        onDelete={(id) =>
-          setWs((prev) => ({
-            ...prev,
-            parkingLot: prev.parkingLot.filter((it) => it.id !== id),
-          }))
-        }
+        onDelete={(id) => {
+          const item = ws.parkingLot.find((p) => p.id === id);
+          setWs((prev) => ({ ...prev, parkingLot: prev.parkingLot.filter((it) => it.id !== id) }), {
+            checkpoint: true,
+          });
+          if (item) notifyUndoable('Removed Parking Lot item');
+        }}
         onCopyMarkdown={() => {
           const md =
             '## Workshop Parking Lot & Actions\n' +
             ws.parkingLot
-              .map(
-                (p) =>
-                  `- [${p.done ? 'x' : ' '}] **${p.tag}**${p.owner ? ` (${p.owner})` : ''}: ${p.text}`
-              )
+              .map((p) => `- [${p.done ? 'x' : ' '}] **${p.tag}**${p.owner ? ` (${p.owner})` : ''}: ${p.text}`)
               .join('\n');
-          copyText(md, 'Copied Parking Lot Markdown!');
+          copyText(md, 'Copied Parking Lot Markdown');
         }}
       />
 
-      {/* Toast Notification */}
-      {toastMsg && (
+      <WorkshopManagerModal
+        open={managerOpen}
+        workshops={library.workshops.map((w) => (w.id === library.activeId ? { ...w, data: ws } : w))}
+        activeId={library.activeId}
+        onClose={() => setManagerOpen(false)}
+        onOpen={(id) => (id === library.activeId ? setManagerOpen(false) : openWorkshop(id))}
+        onCreateBlank={() => addAndOpenWorkshop(createBlankWorkspace(), 'Created a blank workshop')}
+        onCreateDemo={() => addAndOpenWorkshop(createDemoWorkspace(), 'Created a workshop from the demo kit')}
+        onDuplicate={duplicateWorkshop}
+        onDelete={deleteWorkshop}
+        onImportAsNew={importAsNewWorkshop}
+      />
+
+      <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+
+      {/* Toast */}
+      {toast && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2 no-print"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[70] max-w-[92vw] pl-4 pr-2 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-xl ring-1 ring-white/10 flex items-center gap-3 no-print"
         >
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMsg}</span>
+          <ToastIcon
+            className={`w-4 h-4 shrink-0 ${
+              toast.tone === 'error' ? 'text-rose-400' : toast.tone === 'info' ? 'text-sky-300' : 'text-emerald-400'
+            }`}
+          />
+          <span className="py-1">{toast.msg}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                toast.action?.run();
+                setToast(null);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-indigo-200 font-bold cursor-pointer"
+            >
+              {toast.action.label}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Dismiss"
+            className="p-1 rounded-md text-slate-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
       )}
     </div>

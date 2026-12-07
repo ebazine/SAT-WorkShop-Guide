@@ -24,8 +24,15 @@ import type {
   KacStatus,
   PcffState,
   PremortemState,
+  RetroState,
 } from '../types/workshop';
-import { cycleAchRating, evaluateAch, evaluateGradients } from '../utils/workshopLogic';
+import {
+  cycleAchRating,
+  evaluateAch,
+  evaluateGradients,
+  formatPenalty,
+} from '../utils/workshopLogic';
+import { RetroBoard } from './RetroBoard';
 
 interface LiveBoardsViewProps {
   activeBoard: BoardId;
@@ -50,6 +57,9 @@ interface LiveBoardsViewProps {
   onUpdatePcff: (updater: (prev: PcffState) => PcffState) => void;
   indicators: IndicatorItem[];
   onUpdateIndicators: (updater: (prev: IndicatorItem[]) => IndicatorItem[]) => void;
+  retro: RetroState;
+  onUpdateRetro: (updater: (prev: RetroState) => RetroState) => void;
+  onSendRetroToParkingLot: () => void;
   onExportSynthesisPdf: () => void;
   onCopyFullReport: () => void;
   onNotify: (msg: string) => void;
@@ -64,6 +74,7 @@ const BOARD_TABS: Array<{ id: BoardId; label: string }> = [
   { id: 'bowtie', label: '6. Bowtie' },
   { id: 'pcff', label: '7. Pros-Cons-Faults-Fixes' },
   { id: 'indicators', label: '8. Indicators & Signposts' },
+  { id: 'retro', label: '9. Keep · Develop · Stop · Start' },
 ];
 
 const KAC_CYCLE: KacStatus[] = ['solid', 'caveated', 'fragile'];
@@ -110,6 +121,9 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
   onUpdatePcff,
   indicators,
   onUpdateIndicators,
+  retro,
+  onUpdateRetro,
+  onSendRetroToParkingLot,
   onExportSynthesisPdf,
   onCopyFullReport,
   onNotify,
@@ -155,11 +169,11 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
             Projection-Ready Live Canvases
           </p>
           <h2 className="font-display text-2xl font-bold text-slate-900">
-            Live Workshop Boards (8)
+            Live Workshop Boards ({BOARD_TABS.length})
           </h2>
           {!projectionMode && (
             <p className="text-sm text-slate-600 mt-1">
-              Project these eight interactive boards live in the room. Every edit auto-saves and
+              Project these interactive boards live in the room. Every edit auto-saves and
               feeds directly into your Synthesis PDF.
             </p>
           )}
@@ -208,7 +222,7 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
 
       {/* Board Sub-Tabs */}
       <div
-        className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto custom-scroll no-print"
+        className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg no-print"
         role="tablist"
         aria-label="Live Workshop Boards"
       >
@@ -540,7 +554,7 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
                             : 'bg-slate-700 text-slate-200'
                         }`}
                       >
-                        -{sc}
+                        {formatPenalty(sc)}
                       </span>
                     </td>
                   ))}
@@ -557,7 +571,7 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
                 {achResult.leaders.join(' / ') || 'None'}
               </span>{' '}
               <span className="font-mono text-slate-600 tabular-nums">
-                (penalty: -{achResult.minScore})
+                (penalty: {formatPenalty(achResult.minScore)})
               </span>
             </div>
             <div className="text-slate-500 tabular-nums">
@@ -1856,6 +1870,17 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
             </table>
           </div>
         </section>
+      )}
+
+      {/* BOARD 9: KEEP · DEVELOP · STOP · START */}
+      {activeBoard === 'retro' && (
+        <RetroBoard
+          retro={retro}
+          projectionMode={projectionMode}
+          onUpdate={onUpdateRetro}
+          onSendToParkingLot={onSendRetroToParkingLot}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

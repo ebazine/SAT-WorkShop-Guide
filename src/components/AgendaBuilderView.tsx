@@ -1,10 +1,14 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  ChevronRight,
   Copy,
+  CopyPlus,
   Download,
   FileDown,
+  FolderInput,
+  GripVertical,
   Loader2,
   PlayCircle,
   Presentation,
@@ -12,17 +16,19 @@ import {
   Sparkles,
   Timer,
   Trash2,
-  Upload,
 } from 'lucide-react';
 import { BLUEPRINTS, SAT_TO_BOARD } from '../data/referenceData';
 import { SAT_TECHNIQUES } from '../data/techniques';
-import type { AgendaItem, BoardId, DiamondZoneId, WorkshopAgenda } from '../types/workshop';
+import type { AgendaItem, AgendaZoneId, BoardId, DiamondZoneId, WorkshopAgenda } from '../types/workshop';
 import {
   addMinutesToClock,
   analyzeAgenda,
+  computeScheduleDrift,
   formatMinutes,
   zoneLabel,
 } from '../utils/workshopLogic';
+import { localIsoDate } from '../utils/workspaceStore';
+import { MenuButton } from './MenuButton';
 
 interface AgendaCritique {
   verdict: string;
@@ -33,10 +39,12 @@ interface AgendaCritique {
 
 interface AgendaBuilderViewProps {
   agenda: WorkshopAgenda;
+  workshopDate: string;
   runnerOpen: boolean;
   runnerIdx: number;
   runnerCheckedSteps: Record<string, boolean>;
   onUpdateAgenda: (updater: (prev: WorkshopAgenda) => WorkshopAgenda) => void;
+  onDeleteItem: (idx: number) => void;
   onLoadBlueprint: (bpId: string) => void;
   onAddSat: (techId: string) => void;
   onOpenTech: (techId: string) => void;
@@ -51,6 +59,47 @@ interface AgendaBuilderViewProps {
   onImportJson: (file: File) => void;
 }
 
+export const ZONE_STYLE: Record<
+  AgendaZoneId,
+  { bar: string; barText: string; edge: string; chip: string; dot: string }
+> = {
+  divergent: {
+    bar: 'bg-amber-400',
+    barText: 'text-amber-950',
+    edge: 'border-l-amber-400',
+    chip: 'bg-amber-50 text-amber-900 ring-amber-200',
+    dot: 'bg-amber-500',
+  },
+  groan: {
+    bar: 'bg-[#4F46E5]',
+    barText: 'text-white',
+    edge: 'border-l-[#4F46E5]',
+    chip: 'bg-indigo-50 text-indigo-900 ring-indigo-200',
+    dot: 'bg-[#4F46E5]',
+  },
+  convergent: {
+    bar: 'bg-teal-500',
+    barText: 'text-white',
+    edge: 'border-l-teal-500',
+    chip: 'bg-teal-50 text-teal-900 ring-teal-200',
+    dot: 'bg-teal-500',
+  },
+  closure: {
+    bar: 'bg-emerald-600',
+    barText: 'text-white',
+    edge: 'border-l-emerald-600',
+    chip: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
+    dot: 'bg-emerald-600',
+  },
+  break: {
+    bar: 'bg-slate-200 bg-[repeating-linear-gradient(135deg,transparent,transparent_4px,rgba(255,255,255,0.7)_4px,rgba(255,255,255,0.7)_8px)]',
+    barText: 'text-slate-600',
+    edge: 'border-l-slate-300',
+    chip: 'bg-slate-100 text-slate-600 ring-slate-200',
+    dot: 'bg-slate-400',
+  },
+};
+
 const ZONE_BAR_COLORS: Record<DiamondZoneId, string> = {
   divergent: 'bg-amber-500',
   groan: 'bg-[#3730A3]',
@@ -59,13 +108,38 @@ const ZONE_BAR_COLORS: Record<DiamondZoneId, string> = {
 };
 
 const ZONE_ORDER: DiamondZoneId[] = ['divergent', 'groan', 'convergent', 'closure'];
+const ALL_ZONES: AgendaZoneId[] = ['divergent', 'groan', 'convergent', 'closure', 'break'];
+
+function newUid(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function useNowMinutes(): number {
+  const read = () => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  };
+  const [now, setNow] = useState(read);
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(read()), 20000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
+}
+
+function clockToMinutes(hhmm: string): number {
+  const [h, m] = (hhmm || '09:00').split(':').map((x) => parseInt(x, 10));
+  return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
+}
 
 export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
   agenda,
+  workshopDate,
   runnerOpen,
   runnerIdx,
   runnerCheckedSteps,
   onUpdateAgenda,
+  onDeleteItem,
   onLoadBlueprint,
   onAddSat,
   onOpenTech,
@@ -84,12 +158,17 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
   const [critique, setCritique] = useState<AgendaCritique | null>(null);
   const [critiqueLoading, setCritiqueLoading] = useState(false);
   const [critiqueError, setCritiqueError] = useState<string | null>(null);
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<{ idx: number; pos: 'before' | 'after' } | null>(null);
+  const [flashUid, setFlashUid] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const nowMinutes = useNowMinutes();
 
   const diag = useMemo(() => analyzeAgenda(agenda), [agenda]);
 
   const safeRunnerIdx = Math.max(0, Math.min(runnerIdx, Math.max(0, agenda.items.length - 1)));
   const activeItem = agenda.items[safeRunnerIdx];
+  const nextItem = agenda.items[safeRunnerIdx + 1];
   const activeTech = activeItem?.techId
     ? SAT_TECHNIQUES.find((t) => t.id === activeItem.techId) ?? null
     : null;
@@ -99,48 +178,79 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
     return agenda.items.slice(0, safeRunnerIdx).reduce((sum, it) => sum + it.duration, 0);
   }, [agenda.items, safeRunnerIdx]);
 
+  const todayIso = localIsoDate();
+  const isWorkshopDay = !workshopDate || workshopDate === todayIso;
+  const drift = isWorkshopDay ? computeScheduleDrift(agenda, safeRunnerIdx, nowMinutes) : null;
+
+  const startMin = clockToMinutes(agenda.startTime);
+  const nowPct =
+    isWorkshopDay && diag.totalMinutes > 0 && nowMinutes >= startMin && nowMinutes <= startMin + diag.totalMinutes
+      ? ((nowMinutes - startMin) / diag.totalMinutes) * 100
+      : null;
+
+  const hourTicks = useMemo(() => {
+    if (diag.totalMinutes <= 0) return [] as Array<{ pct: number; label: string }>;
+    const ticks: Array<{ pct: number; label: string }> = [];
+    const firstHour = Math.ceil(startMin / 60) * 60;
+    for (let t = firstHour; t <= startMin + diag.totalMinutes; t += 60) {
+      const pct = ((t - startMin) / diag.totalMinutes) * 100;
+      if (pct > 9 && pct < 91) ticks.push({ pct, label: addMinutesToClock('00:00', t) });
+    }
+    return ticks;
+  }, [startMin, diag.totalMinutes]);
+
   const addQuickBlock = (item: Omit<AgendaItem, 'uid'>, prepend = false) => {
-    const created: AgendaItem = {
-      ...item,
-      uid: `blk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-    };
+    const created: AgendaItem = { ...item, uid: newUid('blk') };
     onUpdateAgenda((prev) => ({
       ...prev,
       items: prepend ? [created, ...prev.items] : [...prev.items, created],
     }));
   };
 
-  const adjustDuration = (idx: number, delta: number) => {
+  const patchItem = (idx: number, patch: Partial<AgendaItem>) => {
     onUpdateAgenda((prev) => ({
       ...prev,
-      items: prev.items.map((it, i) =>
-        i === idx ? { ...it, duration: Math.max(5, it.duration + delta) } : it
-      ),
+      items: prev.items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
     }));
   };
 
-  const moveItem = (idx: number, dir: -1 | 1) => {
-    const target = idx + dir;
-    if (target < 0 || target >= agenda.items.length) return;
+  const setDuration = (idx: number, minutes: number) => {
+    if (!Number.isFinite(minutes)) return;
+    patchItem(idx, { duration: Math.max(5, Math.min(480, Math.round(minutes))) });
+  };
+
+  const moveItem = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= agenda.items.length) return;
     onUpdateAgenda((prev) => {
       const next = [...prev.items];
-      [next[idx], next[target]] = [next[target], next[idx]];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
       return { ...prev, items: next };
     });
   };
 
-  const deleteItem = (idx: number) => {
-    onUpdateAgenda((prev) => ({
-      ...prev,
-      items: prev.items.filter((_, i) => i !== idx),
-    }));
+  const duplicateItem = (idx: number) => {
+    onUpdateAgenda((prev) => {
+      const next = [...prev.items];
+      next.splice(idx + 1, 0, { ...prev.items[idx], uid: newUid('dup') });
+      return { ...prev, items: next };
+    });
   };
 
-  const updateNotes = (idx: number, notes: string) => {
-    onUpdateAgenda((prev) => ({
-      ...prev,
-      items: prev.items.map((it, i) => (i === idx ? { ...it, notes } : it)),
-    }));
+  const focusItem = (uid: string, idx: number) => {
+    document.getElementById(`agenda-item-${uid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setFlashUid(uid);
+    window.setTimeout(() => setFlashUid((cur) => (cur === uid ? null : cur)), 1400);
+    if (runnerOpen) onSetRunnerIdx(idx);
+  };
+
+  const handleDrop = () => {
+    if (dragIdx === null || !dropTarget) return;
+    let target = dropTarget.pos === 'before' ? dropTarget.idx : dropTarget.idx + 1;
+    if (dragIdx < target) target -= 1;
+    moveItem(dragIdx, target);
+    setDragIdx(null);
+    setDropTarget(null);
   };
 
   const runAiAudit = async () => {
@@ -161,7 +271,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
           })),
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data?.error || 'Could not complete agenda audit.');
       }
@@ -178,15 +288,13 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Row */}
-      <div className="flex flex-col xl:flex-row xl:items-end justify-between gap-4 no-print">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
         <div className="min-w-0">
           <p className="text-xs font-medium text-[#3730A3]">Format Strings &amp; Live Cockpit</p>
-          <h1 className="font-display text-2xl font-bold text-slate-900">
-            Agenda Builder &amp; Live Session Runner
-          </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            Sequence SATs and participatory methods, monitor biological pacing, run the room live,
-            and export a timed Facilitator Packet.
+          <h1 className="font-display text-2xl font-bold text-slate-900">Agenda &amp; Live Runner</h1>
+          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
+            Sequence SATs and participatory methods, check the pacing, run the room live, and export
+            a timed Facilitator Packet.
           </p>
         </div>
 
@@ -194,7 +302,8 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
           <button
             type="button"
             onClick={onToggleRunner}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            disabled={agenda.items.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40"
           >
             <PlayCircle className="w-4 h-4" />
             {runnerOpen ? 'Hide Live Runner' : 'Launch Live Runner'}
@@ -207,38 +316,19 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             <FileDown className="w-3.5 h-3.5" />
             Facilitator PDF
           </button>
-          <button
-            type="button"
-            onClick={onCopyMarkdown}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            Markdown
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Print
-          </button>
-          <button
-            type="button"
-            onClick={onExportJson}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Save Kit
-          </button>
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Load Kit
-          </button>
+          <MenuButton
+            label="Export"
+            items={[
+              { label: 'Copy agenda as Markdown', icon: Copy, onSelect: onCopyMarkdown },
+              { label: 'Print agenda', icon: Printer, onSelect: () => window.print() },
+              { label: 'Save kit (.json)', icon: Download, onSelect: onExportJson },
+              {
+                label: 'Load kit into this workshop…',
+                icon: FolderInput,
+                onSelect: () => fileInputRef.current?.click(),
+              },
+            ]}
+          />
           <input
             ref={fileInputRef}
             type="file"
@@ -257,20 +347,47 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
       {runnerOpen && activeItem && (
         <section
           aria-label="Live Session Runner Cockpit"
-          className="bg-slate-900 text-white rounded-xl p-6 space-y-5 no-print"
+          className="bg-slate-900 text-white rounded-xl p-6 space-y-5 no-print shadow-lg shadow-slate-900/10"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs">
               <span className="font-display font-bold text-amber-300">Live Session Runner</span>
-              <span className="text-slate-400">·</span>
+              <span className="text-slate-500">·</span>
               <span className="font-mono text-slate-200 tabular-nums">
                 Module {safeRunnerIdx + 1} of {agenda.items.length}
               </span>
-              <span className="text-slate-400">·</span>
+              <span className="text-slate-500">·</span>
               <span className="font-mono text-slate-300 tabular-nums">
                 {addMinutesToClock(agenda.startTime, activeOffsetMin)} –{' '}
                 {addMinutesToClock(agenda.startTime, activeOffsetMin + activeItem.duration)}
               </span>
+              {drift && (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-semibold ${
+                    drift.status === 'behind'
+                      ? 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-400/30'
+                      : drift.status === 'ahead'
+                      ? 'bg-sky-500/15 text-sky-300 ring-1 ring-sky-400/30'
+                      : 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30'
+                  }`}
+                  title={`Planned end ${drift.plannedEndClock} · projected end ${drift.projectedEndClock}`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      drift.status === 'behind'
+                        ? 'bg-rose-400'
+                        : drift.status === 'ahead'
+                        ? 'bg-sky-400'
+                        : 'bg-emerald-400'
+                    }`}
+                  />
+                  {drift.status === 'behind'
+                    ? `${drift.minutes} min behind · ends ~${drift.projectedEndClock}`
+                    : drift.status === 'ahead'
+                    ? `${Math.abs(drift.minutes)} min ahead`
+                    : 'On schedule'}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -311,11 +428,14 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             </div>
           </div>
 
-          <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
-            <div
-              className="h-full bg-indigo-400 transition-all"
-              style={{ width: `${Math.round(((safeRunnerIdx + 1) / agenda.items.length) * 100)}%` }}
-            />
+          <div className="flex w-full h-1.5 rounded-full bg-slate-800 overflow-hidden gap-px">
+            {agenda.items.map((it, i) => (
+              <div
+                key={it.uid}
+                className={`h-full ${i <= safeRunnerIdx ? 'bg-indigo-400' : 'bg-slate-700'}`}
+                style={{ flexGrow: it.duration, flexBasis: 0 }}
+              />
+            ))}
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -337,6 +457,22 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                     {activeTech.remoteTip}
                   </p>
                 </div>
+              )}
+              {nextItem && (
+                <button
+                  type="button"
+                  onClick={() => onSetRunnerIdx(safeRunnerIdx + 1)}
+                  className="mt-2 w-full text-left p-3 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 cursor-pointer group"
+                >
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    Up next ·{' '}
+                    {addMinutesToClock(agenda.startTime, activeOffsetMin + activeItem.duration)}
+                  </span>
+                  <span className="mt-0.5 flex items-center justify-between gap-2 text-xs font-semibold text-slate-200">
+                    {nextItem.title}
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-white shrink-0" />
+                  </span>
+                </button>
               )}
             </div>
 
@@ -386,12 +522,96 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
         </section>
       )}
 
+      {/* Run-of-show timeline */}
+      {agenda.items.length > 0 && (
+        <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5" aria-label="Run of show timeline">
+          <div className={`flex flex-wrap items-baseline justify-between gap-2 ${nowPct !== null ? 'mb-6' : 'mb-3'}`}>
+            <h2 className="font-display text-sm font-bold text-slate-900">Run of show</h2>
+            <p className="text-xs text-slate-500 tabular-nums">
+              <span className="font-mono font-semibold text-slate-800">{agenda.startTime}</span> →{' '}
+              <span className="font-mono font-semibold text-slate-800">{diag.endClock}</span> ·{' '}
+              {formatMinutes(diag.totalMinutes)} · click a block to jump to it
+            </p>
+          </div>
+          <div className="relative">
+            <div className="flex h-11 rounded-lg overflow-hidden gap-[2px] bg-white">
+              {agenda.items.map((it, idx) => {
+                const style = ZONE_STYLE[it.zone] ?? ZONE_STYLE.break;
+                const pct = diag.totalMinutes > 0 ? (it.duration / diag.totalMinutes) * 100 : 0;
+                const isActive = runnerOpen && idx === safeRunnerIdx;
+                return (
+                  <button
+                    key={it.uid}
+                    type="button"
+                    onClick={() => focusItem(it.uid, idx)}
+                    title={`${it.title} · ${it.duration} min · ${zoneLabel(it.zone)}`}
+                    aria-label={`${it.title}, ${it.duration} minutes`}
+                    className={`relative h-full min-w-[6px] px-1.5 text-left overflow-hidden cursor-pointer transition-[filter] hover:brightness-95 ${style.bar} ${style.barText} ${
+                      isActive ? 'ring-2 ring-inset ring-slate-900' : ''
+                    }`}
+                    style={{ flexGrow: it.duration, flexBasis: 0 }}
+                  >
+                    {pct > 9 && (
+                      <span className="block text-[10px] font-semibold leading-tight truncate">
+                        {it.title.replace(/\s*\(.*\)\s*$/, '')}
+                      </span>
+                    )}
+                    {pct > 6 && (
+                      <span className="block text-[10px] font-mono opacity-80 tabular-nums">{it.duration}m</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {nowPct !== null && (
+              <div
+                className="absolute -top-1.5 -bottom-1.5 w-0.5 bg-rose-500 rounded pointer-events-none"
+                style={{ left: `${nowPct}%` }}
+                aria-hidden="true"
+              >
+                <span className="absolute -top-4 -translate-x-1/2 text-[9px] font-bold text-rose-600 uppercase">
+                  now
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="relative h-4 mt-1.5 text-[10px] font-mono text-slate-400 tabular-nums">
+            <span className="absolute left-0">{agenda.startTime}</span>
+            {hourTicks.map((t) => (
+              <span
+                key={t.label}
+                className="absolute -translate-x-1/2 hidden sm:inline"
+                style={{ left: `${t.pct}%` }}
+              >
+                {t.label}
+              </span>
+            ))}
+            <span className="absolute right-0">{diag.endClock}</span>
+          </div>
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            {ALL_ZONES.map((z) => (
+              <span key={z} className="inline-flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-sm ${ZONE_STYLE[z].dot}`} />
+                {zoneLabel(z)}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Ready-Made Blueprints */}
-      <section className="bg-white border border-slate-200 rounded-xl p-4 no-print">
-        <p className="text-xs font-semibold text-slate-700 mb-3">
-          Load a Ready-Made SAT + Methodology Blueprint
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
+      <details className="group bg-white border border-slate-200 rounded-xl no-print" open={agenda.items.length === 0}>
+        <summary className="list-none cursor-pointer px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-slate-700 hover:text-slate-950">
+          <span className="inline-flex items-center gap-2">
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400 transition-transform group-open:rotate-90" />
+            Start from a ready-made blueprint
+            <span className="font-normal text-slate-400">({BLUEPRINTS.length})</span>
+          </span>
+          <span className="font-normal text-[11px] text-slate-400 hidden sm:inline">
+            Replaces the current agenda — you can undo
+          </span>
+        </summary>
+        <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
           {BLUEPRINTS.map((bp) => (
             <button
               key={bp.id}
@@ -411,7 +631,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             </button>
           ))}
         </div>
-      </section>
+      </details>
 
       {/* Main Split: Agenda Editor + Diagnostics Sidebar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -458,12 +678,13 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
               <label htmlFor="agenda-question" className="block text-xs font-medium text-slate-600 mb-1">
                 Focal Analytic Question (Single Shared Target)
               </label>
-              <input
+              <textarea
                 id="agenda-question"
-                type="text"
+                rows={2}
                 value={agenda.question}
                 onChange={(e) => onUpdateAgenda((p) => ({ ...p, question: e.target.value }))}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+                placeholder="One neutral, inquiry-oriented question the whole room works on"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm text-slate-800 resize-y focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
               />
             </div>
           </div>
@@ -502,7 +723,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
               }
               className="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
             >
-              + 15m Break
+              + Break
             </button>
             <button
               type="button"
@@ -537,62 +758,133 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             >
               + Closing
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                addQuickBlock({
+                  type: 'custom',
+                  title: 'Custom module',
+                  zone: 'convergent',
+                  duration: 20,
+                  notes: '',
+                })
+              }
+              className="px-3 py-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              + Custom
+            </button>
           </div>
 
           {/* Agenda Items List */}
           {agenda.items.length === 0 ? (
             <div className="bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center text-sm text-slate-500">
-              Your agenda is empty. Load a blueprint or add modules above.
+              Your agenda is empty. Start from a blueprint or add modules above.
             </div>
           ) : (
-            <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200">
+            <ol
+              className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden"
+              onDragOver={(e) => {
+                if (dragIdx !== null) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDrop();
+              }}
+            >
               {agenda.items.map((item, idx) => {
                 const startClock = addMinutesToClock(agenda.startTime, runningMinutes);
                 runningMinutes += item.duration;
                 const endClock = addMinutesToClock(agenda.startTime, runningMinutes);
                 const isBreak = item.type === 'break';
                 const isActiveRunner = runnerOpen && safeRunnerIdx === idx;
+                const style = ZONE_STYLE[item.zone] ?? ZONE_STYLE.break;
+                const showBefore = dropTarget?.idx === idx && dropTarget.pos === 'before' && dragIdx !== null;
+                const showAfter = dropTarget?.idx === idx && dropTarget.pos === 'after' && dragIdx !== null;
 
                 return (
-                  <div
+                  <li
                     key={item.uid}
-                    className={`print-break p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
-                      isActiveRunner
-                        ? 'bg-indigo-50/50'
+                    id={`agenda-item-${item.uid}`}
+                    data-row
+                    onDragOver={(e) => {
+                      if (dragIdx === null) return;
+                      e.preventDefault();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                      if (dropTarget?.idx !== idx || dropTarget.pos !== pos) setDropTarget({ idx, pos });
+                    }}
+                    className={`print-break relative border-l-4 ${style.edge} p-4 pl-3 flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
+                      flashUid === item.uid
+                        ? 'bg-amber-50'
+                        : isActiveRunner
+                        ? 'bg-indigo-50/60'
                         : isBreak
                         ? 'bg-slate-50/70'
                         : 'bg-white'
-                    }`}
+                    } ${dragIdx === idx ? 'opacity-40' : ''}`}
                   >
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
-                      <div className="w-20 shrink-0 pt-0.5 font-mono tabular-nums">
+                    {showBefore && <div className="absolute left-0 right-0 -top-px h-0.5 bg-[#4F46E5]" />}
+                    {showAfter && <div className="absolute left-0 right-0 -bottom-px h-0.5 bg-[#4F46E5]" />}
+
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <span
+                        draggable
+                        onDragStart={(e) => {
+                          setDragIdx(idx);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', String(idx));
+                          const row = (e.currentTarget as HTMLElement).closest('[data-row]');
+                          if (row) e.dataTransfer.setDragImage(row as Element, 24, 24);
+                        }}
+                        onDragEnd={() => {
+                          setDragIdx(null);
+                          setDropTarget(null);
+                        }}
+                        title="Drag to reorder"
+                        aria-hidden="true"
+                        className="mt-0.5 p-0.5 rounded text-slate-300 hover:text-slate-600 hover:bg-slate-100 cursor-grab active:cursor-grabbing no-print"
+                      >
+                        <GripVertical className="w-4 h-4" />
+                      </span>
+
+                      <div className="w-16 shrink-0 pt-0.5 font-mono tabular-nums">
                         <div className="text-xs font-bold text-slate-900">{startClock}</div>
                         <div className="text-[11px] text-slate-500">{endClock}</div>
-                        <div className="text-[11px] font-semibold text-[#3730A3] mt-0.5">
-                          {item.duration} min
-                        </div>
                       </div>
 
-                      <div className="flex-1 min-w-0 space-y-1.5">
+                      <div className="flex-1 min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                          <span className="font-semibold text-slate-700">
-                            {zoneLabel(item.zone)}
-                          </span>
+                          <label className="sr-only" htmlFor={`zone-${item.uid}`}>
+                            Diamond zone for {item.title}
+                          </label>
+                          <select
+                            id={`zone-${item.uid}`}
+                            value={item.zone}
+                            onChange={(e) => patchItem(idx, { zone: e.target.value as AgendaZoneId })}
+                            className={`appearance-none rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3730A3] ${style.chip}`}
+                          >
+                            {ALL_ZONES.map((z) => (
+                              <option key={z} value={z}>
+                                {zoneLabel(z)}
+                              </option>
+                            ))}
+                          </select>
                           {isActiveRunner && (
-                            <>
-                              <span>·</span>
-                              <span className="font-semibold text-[#3730A3]">Active in Runner</span>
-                            </>
+                            <span className="font-semibold text-[#3730A3]">● Live in runner</span>
                           )}
                         </div>
-                        <h4 className="font-display text-sm font-bold text-slate-900">
-                          {item.title}
-                        </h4>
+                        <input
+                          type="text"
+                          aria-label={`Title of module ${idx + 1}`}
+                          value={item.title}
+                          onChange={(e) => patchItem(idx, { title: e.target.value })}
+                          className="w-full font-display text-sm font-bold text-slate-900 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-[#3730A3] focus:outline-none py-0.5"
+                        />
                         <input
                           type="text"
                           aria-label={`Facilitator notes for ${item.title}`}
                           value={item.notes}
-                          onChange={(e) => updateNotes(idx, e.target.value)}
+                          onChange={(e) => patchItem(idx, { notes: e.target.value })}
                           placeholder="Add facilitator focus or custom prompt..."
                           className="w-full text-xs text-slate-600 bg-transparent border-b border-transparent hover:border-slate-200 focus:border-[#3730A3] focus:outline-none py-0.5"
                         />
@@ -620,54 +912,81 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0 no-print self-end sm:self-center">
-                      <button
-                        type="button"
-                        onClick={() => adjustDuration(idx, -5)}
-                        aria-label={`Decrease duration of ${item.title} by 5 minutes`}
-                        className="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-xs font-mono font-semibold text-slate-700 cursor-pointer"
-                      >
-                        -5m
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => adjustDuration(idx, 5)}
-                        aria-label={`Increase duration of ${item.title} by 5 minutes`}
-                        className="px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-xs font-mono font-semibold text-slate-700 cursor-pointer"
-                      >
-                        +5m
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => moveItem(idx, -1)}
-                        aria-label={`Move ${item.title} up`}
-                        className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === agenda.items.length - 1}
-                        onClick={() => moveItem(idx, 1)}
-                        aria-label={`Move ${item.title} down`}
-                        className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteItem(idx)}
-                        aria-label={`Remove ${item.title}`}
-                        className="p-1.5 rounded-md border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="flex items-center gap-2 shrink-0 no-print self-end sm:self-center">
+                      <div className="inline-flex items-center rounded-lg border border-slate-200 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setDuration(idx, item.duration - 5)}
+                          aria-label={`Decrease duration of ${item.title} by 5 minutes`}
+                          className="px-2 py-1.5 hover:bg-slate-50 text-xs font-mono font-semibold text-slate-600 cursor-pointer"
+                        >
+                          −5
+                        </button>
+                        <label className="sr-only" htmlFor={`dur-${item.uid}`}>
+                          Duration in minutes for {item.title}
+                        </label>
+                        <input
+                          id={`dur-${item.uid}`}
+                          type="number"
+                          min={5}
+                          max={480}
+                          step={5}
+                          value={item.duration}
+                          onChange={(e) => setDuration(idx, Number(e.target.value))}
+                          className="w-11 py-1.5 text-center text-xs font-mono font-bold text-[#3730A3] tabular-nums border-x border-slate-200 focus:outline-none focus:bg-indigo-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setDuration(idx, item.duration + 5)}
+                          aria-label={`Increase duration of ${item.title} by 5 minutes`}
+                          className="px-2 py-1.5 hover:bg-slate-50 text-xs font-mono font-semibold text-slate-600 cursor-pointer"
+                        >
+                          +5
+                        </button>
+                      </div>
+                      <div className="inline-flex items-center gap-0.5">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveItem(idx, idx - 1)}
+                          aria-label={`Move ${item.title} up`}
+                          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === agenda.items.length - 1}
+                          onClick={() => moveItem(idx, idx + 1)}
+                          aria-label={`Move ${item.title} down`}
+                          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => duplicateItem(idx)}
+                          aria-label={`Duplicate ${item.title}`}
+                          title="Duplicate"
+                          className="p-1.5 rounded-md hover:bg-slate-100 text-slate-500 cursor-pointer"
+                        >
+                          <CopyPlus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteItem(idx)}
+                          aria-label={`Remove ${item.title}`}
+                          title="Remove"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ol>
           )}
         </div>
 
@@ -723,7 +1042,10 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
               <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                 {ZONE_ORDER.map((z) => (
                   <div key={z} className="flex items-center justify-between">
-                    <span className="text-slate-600">{zoneLabel(z)}</span>
+                    <span className="inline-flex items-center gap-1.5 text-slate-600">
+                      <span className={`w-2 h-2 rounded-sm ${ZONE_STYLE[z].dot}`} />
+                      {zoneLabel(z)}
+                    </span>
                     <span className="font-mono font-semibold text-slate-900 tabular-nums">
                       {diag.zonePercentages[z]}%
                     </span>
@@ -773,7 +1095,17 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
               {critique && (
                 <div className="p-3.5 rounded-lg bg-[#F8FAFC] border border-slate-200 space-y-2.5 text-xs">
                   <p className="font-semibold text-slate-900">{critique.verdict}</p>
-                  {critique.risks.length > 0 && (
+                  {critique.strengths?.length > 0 && (
+                    <div>
+                      <p className="font-semibold text-emerald-800">Strengths</p>
+                      <ul className="list-disc pl-4 mt-1 space-y-1 text-slate-700">
+                        {critique.strengths.map((r, i) => (
+                          <li key={i}>{r}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {critique.risks?.length > 0 && (
                     <div>
                       <p className="font-semibold text-amber-900">Watch Out For</p>
                       <ul className="list-disc pl-4 mt-1 space-y-1 text-slate-700">
@@ -783,7 +1115,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                       </ul>
                     </div>
                   )}
-                  {critique.suggestions.length > 0 && (
+                  {critique.suggestions?.length > 0 && (
                     <div>
                       <p className="font-semibold text-[#3730A3]">Recommended Tweaks</p>
                       <ul className="list-disc pl-4 mt-1 space-y-1 text-slate-700">
@@ -799,7 +1131,12 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
 
             {/* Pre-Flight Checklist */}
             <div className="pt-4 border-t border-slate-100">
-              <p className="text-xs font-bold text-slate-900 mb-2.5">Pre-Flight Checklist</p>
+              <div className="flex items-center justify-between mb-2.5">
+                <p className="text-xs font-bold text-slate-900">Pre-Flight Checklist</p>
+                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                  {Object.values(preflight).filter(Boolean).length}/4
+                </span>
+              </div>
               <div className="space-y-2 text-xs text-slate-700">
                 {[
                   ['q', 'Focal question written and visible at top of wall'],

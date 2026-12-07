@@ -8,7 +8,8 @@ export type BoardId =
   | 'convergence'
   | 'bowtie'
   | 'pcff'
-  | 'indicators';
+  | 'indicators'
+  | 'retro';
 
 export type DiamondZoneId = 'divergent' | 'groan' | 'convergent' | 'closure';
 export type AgendaZoneId = DiamondZoneId | 'break';
@@ -211,6 +212,21 @@ export interface IndicatorItem {
   triggerAction: string;
 }
 
+export type RetroColumn = 'keep' | 'develop' | 'stop' | 'start';
+
+export interface RetroCard {
+  id: string;
+  text: string;
+  column: RetroColumn;
+  votes: number;
+  owner: string;
+}
+
+export interface RetroState {
+  prompt: string;
+  cards: RetroCard[];
+}
+
 export interface ParkingLotItem {
   id: string;
   text: string;
@@ -270,5 +286,18 @@ export interface WorkspaceSnapshot {
   bowtie: BowtieState;
   pcff: PcffState;
   indicators: IndicatorItem[];
+  retro: RetroState;
   parkingLot: ParkingLotItem[];
+}
+
+export interface SavedWorkshop {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  data: WorkspaceSnapshot;
+}
+
+export interface WorkshopLibrary {
+  activeId: string;
+  workshops: SavedWorkshop[];
 }
