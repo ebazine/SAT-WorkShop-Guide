@@ -168,9 +168,9 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
           <p className="text-xs font-medium text-[#3730A3]">
             Projection-Ready Live Canvases
           </p>
-          <h2 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-slate-900">
             Live Workshop Boards ({BOARD_TABS.length})
-          </h2>
+          </h1>
           {!projectionMode && (
             <p className="text-sm text-slate-600 mt-1">
               Project these interactive boards live in the room. Every edit auto-saves and

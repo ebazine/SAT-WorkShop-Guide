@@ -26,22 +26,47 @@ function getAiClient(): GoogleGenAI | null {
   });
 }
 
+function parseJsonObject(raw: string | undefined): Record<string, unknown> {
+  const cleaned = String(raw ?? '{}')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const parsed = JSON.parse(cleaned || '{}');
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Unexpected structured response format');
+  }
+  return parsed as Record<string, unknown>;
+}
+
 function handleAiError(res: express.Response, err: unknown) {
   const message = err instanceof Error ? err.message : 'Unexpected AI service error';
-  const status =
-    message.includes('403') || message.includes('PERMISSION_DENIED')
-      ? 403
-      : message.includes('429') || message.includes('RESOURCE_EXHAUSTED')
-      ? 429
-      : message.includes('400') || message.includes('API_KEY_INVALID')
-      ? 400
-      : 500;
-  res.status(status).json({ error: message });
+  console.error('[AI Route Error]', message);
+  if (message.includes('403') || message.includes('PERMISSION_DENIED')) {
+    res.status(403).json({ error: 'The configured Gemini API key does not have permission for this model.' });
+    return;
+  }
+  if (message.includes('429') || message.includes('RESOURCE_EXHAUSTED')) {
+    res.status(429).json({ error: 'The AI service is temporarily rate-limited. Please wait a moment and try again.' });
+    return;
+  }
+  if (message.includes('400') || message.includes('API_KEY_INVALID')) {
+    res.status(400).json({ error: 'The AI request could not be processed. Check your input or API key configuration.' });
+    return;
+  }
+  res.status(500).json({ error: 'The AI service encountered an unexpected error. Please try again.' });
 }
 
 async function createServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  app.use((err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    next(err);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, aiConfigured: Boolean(getAiClient()) });
@@ -85,7 +110,7 @@ async function createServer() {
           },
         },
       });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonObject(response.text);
       res.json(parsed);
     } catch (err) {
       handleAiError(res, err);
@@ -175,7 +200,7 @@ async function createServer() {
           },
         },
       });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonObject(response.text);
       res.json(parsed);
     } catch (err) {
       handleAiError(res, err);
@@ -228,7 +253,7 @@ async function createServer() {
           },
         },
       });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonObject(response.text);
       res.json(parsed);
     } catch (err) {
       handleAiError(res, err);
@@ -357,7 +382,7 @@ async function createServer() {
           },
         },
       });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonObject(response.text);
       const valid = (field: string, value: string) => {
         if (!FIELDS.includes(field) || !value.trim()) return false;
         if (field === 'goal') return GOALS.includes(value);
@@ -422,11 +447,15 @@ async function createServer() {
           },
         },
       });
-      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const parsed = parseJsonObject(response.text);
       res.json(parsed);
     } catch (err) {
       handleAiError(res, err);
     }
+  });
+
+  app.all('/api/*', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   if (process.env.NODE_ENV !== 'production') {

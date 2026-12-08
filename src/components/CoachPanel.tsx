@@ -15,13 +15,22 @@ const CATALOGUE = SAT_TECHNIQUES.map((t) => ({
 }));
 
 let aiStatusPromise: Promise<boolean> | null = null;
-/** Ask the server once whether a Gemini key is configured. */
+/** Ask the server whether a Gemini key is configured; retry automatically after transient errors. */
 function checkAiAvailable(): Promise<boolean> {
   if (!aiStatusPromise) {
     aiStatusPromise = fetch('/api/health')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => {
+        if (!r.ok) {
+          aiStatusPromise = null;
+          return null;
+        }
+        return r.json();
+      })
       .then((d) => Boolean(d && d.aiConfigured))
-      .catch(() => false);
+      .catch(() => {
+        aiStatusPromise = null;
+        return false;
+      });
   }
   return aiStatusPromise;
 }
@@ -60,12 +69,17 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
   const [confirmClear, setConfirmClear] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const aliveRef = useRef(true);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    let alive = true;
-    checkAiAvailable().then((ok) => alive && setAiAvailable(ok));
+    aliveRef.current = true;
+    checkAiAvailable().then((ok) => {
+      if (aliveRef.current) setAiAvailable(ok);
+    });
     return () => {
-      alive = false;
+      aliveRef.current = false;
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -96,12 +110,18 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
 
     const offline = async () => {
       await new Promise((r) => window.setTimeout(r, 350));
+      if (!aliveRef.current) return;
       const guideStep: SetupStepId = step === 'general' ? 'purpose' : step;
       onAppend({ ...offlineCoachTurn(guideStep, history, newId), step });
     };
 
+    const controller = new AbortController();
+    abortRef.current?.abort();
+    abortRef.current = controller;
+
     try {
       const ok = aiAvailable ?? (await checkAiAvailable());
+      if (!aliveRef.current) return;
       if (!ok) {
         await offline();
         return;
@@ -109,6 +129,7 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
       const res = await fetch('/api/ai/coach', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           step,
           mode,
@@ -118,6 +139,7 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (!aliveRef.current) return;
       if (res.status === 503) {
         setAiAvailable(false);
         await offline();
@@ -142,10 +164,15 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
           : undefined,
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The coach could not answer.');
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (aliveRef.current) {
+        setError(err instanceof Error ? err.message : 'The coach could not answer.');
+      }
     } finally {
-      setLoading(false);
-      window.setTimeout(() => inputRef.current?.focus(), 0);
+      if (aliveRef.current) {
+        setLoading(false);
+        window.setTimeout(() => inputRef.current?.focus(), 0);
+      }
     }
   };
 

@@ -60,6 +60,11 @@ export const RunOfShowStrip: React.FC<RunOfShowStripProps> = ({
       </div>
       <div className="relative">
         <div className="flex h-11 rounded-lg overflow-hidden gap-[2px] bg-white">
+          {agenda.items.length === 0 && (
+            <div className="w-full h-full rounded-lg border border-dashed border-slate-200 bg-slate-50 flex items-center justify-center text-xs text-slate-400">
+              No modules scheduled yet
+            </div>
+          )}
           {agenda.items.map((it, idx) => {
             const style = ZONE_STYLE[it.zone] ?? ZONE_STYLE.break;
             const pct = diag.totalMinutes > 0 ? (it.duration / diag.totalMinutes) * 100 : 0;
@@ -114,7 +119,7 @@ export const RunOfShowStrip: React.FC<RunOfShowStripProps> = ({
       <div className="relative h-4 mt-1.5 text-[10px] font-mono text-slate-400 tabular-nums">
         <span className="absolute left-0">{agenda.startTime}</span>
         {hourTicks.map((t) => (
-          <span key={t.label} className="absolute -translate-x-1/2 hidden sm:inline" style={{ left: `${t.pct}%` }}>
+          <span key={`${t.label}-${t.pct}`} className="absolute -translate-x-1/2 hidden sm:inline" style={{ left: `${t.pct}%` }}>
             {t.label}
           </span>
         ))}

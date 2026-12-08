@@ -38,9 +38,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-emerald-700">Instant Client-Side PDF Engine</p>
-          <h2 className="font-display text-2xl font-bold text-slate-900">
+          <h1 className="font-display text-2xl font-bold text-slate-900">
             PDF &amp; Printable Handout Studio
-          </h2>
+          </h1>
           <p className="text-sm text-slate-600 mt-1">
             Generate clean, multi-page downloadable PDFs directly from your live agenda, techniques,
             and interactive workshop boards.

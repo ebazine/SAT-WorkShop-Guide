@@ -226,7 +226,7 @@ export default function App() {
     );
   }, []);
 
-  const { undo, redo } = history;
+  const { undo, redo, reset: resetHistory } = history;
   const notifyUndoable = useCallback(
     (msg: string) => notify(msg, { action: { label: 'Undo', run: undo } }),
     [notify, undo]
@@ -318,27 +318,27 @@ export default function App() {
       const target = library.workshops.find((w) => w.id === id);
       if (!target) return;
       setLibrary((lib) => ({ ...lib, activeId: id }));
-      history.reset(target.data);
+      resetHistory(target.data);
       resetRunner();
       setRunnerOpen(false);
       setManagerOpen(false);
       notify(msg ?? `Opened “${target.data.agenda.title || 'Untitled Workshop'}”`);
     },
-    [library.workshops, history, resetRunner, notify]
+    [library.workshops, resetHistory, resetRunner, notify]
   );
 
   const addAndOpenWorkshop = useCallback(
     (data: WorkspaceSnapshot, msg: string, tab: TabId = 'builder') => {
       const w = createSavedWorkshop(data);
       setLibrary((lib) => ({ activeId: w.id, workshops: [...lib.workshops, w] }));
-      history.reset(w.data);
+      resetHistory(w.data);
       resetRunner();
       setRunnerOpen(false);
       setManagerOpen(false);
       navigateTab(tab);
       notify(msg);
     },
-    [history, resetRunner, navigateTab, notify]
+    [resetHistory, resetRunner, navigateTab, notify]
   );
 
   const duplicateWorkshop = useCallback(
@@ -364,7 +364,7 @@ export default function App() {
       if (id === library.activeId) {
         const next = [...remaining].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         setLibrary({ activeId: next.id, workshops: remaining });
-        history.reset(next.data);
+        resetHistory(next.data);
         resetRunner();
         setRunnerOpen(false);
       } else {
@@ -383,7 +383,7 @@ export default function App() {
         },
       });
     },
-    [library, ws, history, resetRunner, notify]
+    [library, ws, resetHistory, resetRunner, notify]
   );
 
   const readJsonFile = (file: File, onData: (d: unknown) => void, onError: () => void) => {
@@ -657,7 +657,25 @@ export default function App() {
   );
 
   const anyModalOpen =
-    paletteOpen || coachDrawerOpen || parkingOpen || managerOpen || shortcutsOpen || modalTechId !== null;
+    paletteOpen ||
+    coachDrawerOpen ||
+    parkingOpen ||
+    managerOpen ||
+    shortcutsOpen ||
+    mobileSidebarOpen ||
+    modalTechId !== null;
+
+  // Close Coach or Mobile navigation drawers cleanly on Escape regardless of focus location.
+  useEffect(() => {
+    if (!coachDrawerOpen && !mobileSidebarOpen) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (coachDrawerOpen) setCoachDrawerOpen(false);
+      else if (mobileSidebarOpen) setMobileSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [coachDrawerOpen, mobileSidebarOpen]);
 
   // ---------- Global keyboard shortcuts ----------
   useEffect(() => {
@@ -705,7 +723,16 @@ export default function App() {
         group: 'Actions',
         label: 'Ask the workshop coach',
         keywords: 'ai help question chat',
-        run: () => (activeTab === 'setup' ? undefined : setCoachDrawerOpen(true)),
+        run: () => {
+          if (activeTab === 'setup') {
+            const inlineInput = document.getElementById('coach-input-inline') as HTMLTextAreaElement | null;
+            if (inlineInput && inlineInput.offsetParent !== null) {
+              inlineInput.focus();
+              return;
+            }
+          }
+          setCoachDrawerOpen(true);
+        },
       },
       ...SETUP_STEPS.map((st) => ({
         id: `s-${st.id}`,
@@ -810,6 +837,7 @@ export default function App() {
     ];
     return list;
   }, [
+    activeTab,
     timer,
     projectionMode,
     toggleProjection,
@@ -1134,7 +1162,7 @@ export default function App() {
 
         <main
           className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 ${
-            projectionMode ? 'max-w-[1600px]' : activeTab === 'setup' ? 'max-w-[1480px]' : 'max-w-6xl'
+            projectionMode ? 'max-w-[1600px] pb-44' : activeTab === 'setup' ? 'max-w-[1480px]' : 'max-w-6xl'
           }`}
         >
           {activeTab === 'setup' && (
@@ -1258,11 +1286,11 @@ export default function App() {
       {projectionMode && (
         <PresenterTimer
           timer={timer}
-          currentModule={
-            runnerOpen && ws.agenda.items[runnerIdx]
-              ? { title: ws.agenda.items[runnerIdx].title, index: runnerIdx, total: ws.agenda.items.length }
-              : null
-          }
+          currentModule={(() => {
+            if (!runnerOpen || ws.agenda.items.length === 0) return null;
+            const safeIdx = Math.max(0, Math.min(runnerIdx, ws.agenda.items.length - 1));
+            return { title: ws.agenda.items[safeIdx].title, index: safeIdx, total: ws.agenda.items.length };
+          })()}
           openParkingCount={openParkingCount}
           onOpenParking={() => setParkingOpen(true)}
           onExitProjection={exitProjection}
@@ -1329,7 +1357,7 @@ export default function App() {
         onImportAsNew={importAsNewWorkshop}
       />
 
-      {coachDrawerOpen && activeTab !== 'setup' && (
+      {coachDrawerOpen && (
         <div
           className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end no-print"
           role="dialog"
@@ -1338,14 +1366,11 @@ export default function App() {
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setCoachDrawerOpen(false);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setCoachDrawerOpen(false);
-          }}
         >
           <div className="w-full sm:w-[420px] h-full shadow-2xl">
             <CoachPanel
               ws={ws}
-              step="general"
+              step={activeTab === 'setup' ? setupStep : 'general'}
               messages={coachMessages}
               onAppend={appendCoachMessage}
               onUpdateSuggestion={updateCoachSuggestion}

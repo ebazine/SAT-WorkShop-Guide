@@ -80,7 +80,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#3730A3]">Learn the methods</p>
-          <h2 className="font-display text-2xl font-bold text-slate-900">Technique library</h2>
+          <h1 className="font-display text-2xl font-bold text-slate-900">Technique library</h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
             Each card says what the technique is best for, one strength and one limitation, and how much it asks
             of you. Open a card for the full pros and cons, or tick two or three to compare them side by side.

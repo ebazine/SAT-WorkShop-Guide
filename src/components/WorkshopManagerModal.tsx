@@ -216,7 +216,7 @@ export const WorkshopManagerModal: React.FC<WorkshopManagerModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpen(w.id)}
-                        aria-label={`Open ${w.data.agenda.title}`}
+                        aria-label={`Open ${w.data.agenda.title || 'Untitled Workshop'}`}
                         title="Open"
                         className="p-2 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white cursor-pointer"
                       >
@@ -226,7 +226,7 @@ export const WorkshopManagerModal: React.FC<WorkshopManagerModalProps> = ({
                     <button
                       type="button"
                       onClick={() => onDuplicate(w.id)}
-                      aria-label={`Duplicate ${w.data.agenda.title}`}
+                      aria-label={`Duplicate ${w.data.agenda.title || 'Untitled Workshop'}`}
                       title="Duplicate"
                       className="p-2 rounded-md text-slate-500 hover:text-slate-900 hover:bg-white cursor-pointer"
                     >
@@ -236,7 +236,7 @@ export const WorkshopManagerModal: React.FC<WorkshopManagerModalProps> = ({
                       type="button"
                       disabled={workshops.length <= 1}
                       onClick={() => setConfirmDelete(w.id)}
-                      aria-label={`Delete ${w.data.agenda.title}`}
+                      aria-label={`Delete ${w.data.agenda.title || 'Untitled Workshop'}`}
                       title={workshops.length <= 1 ? 'Keep at least one workshop' : 'Delete'}
                       className="p-2 rounded-md text-slate-400 hover:text-rose-600 hover:bg-white disabled:opacity-30 disabled:hover:text-slate-400 cursor-pointer"
                     >

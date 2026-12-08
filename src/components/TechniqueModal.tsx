@@ -35,10 +35,13 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({
   useEffect(() => {
     if (!tech) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.stopImmediatePropagation();
+        onClose();
+      }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
   }, [tech, onClose]);
 
   if (!tech) return null;
@@ -46,7 +49,7 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 no-print"
+      className="fixed inset-0 z-[65] bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-6 no-print"
       role="dialog"
       aria-modal="true"
       aria-labelledby="tech-modal-title"

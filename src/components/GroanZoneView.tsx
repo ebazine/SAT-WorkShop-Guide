@@ -54,9 +54,9 @@ export const GroanZoneView: React.FC<GroanZoneViewProps> = ({
     <div className="space-y-8">
       <div>
         <p className="text-xs font-medium text-[#3730A3]">The Emotional Container</p>
-        <h2 className="font-display text-2xl font-bold text-slate-900">
+        <h1 className="font-display text-2xl font-bold text-slate-900">
           Groan Zone &amp; De-escalation Field Guide
-        </h2>
+        </h1>
         <p className="text-sm text-slate-600 mt-1">
           Verbatim scripts synthesizing Sam Kaner, Marshall Rosenberg NVC (OFNR), Chris Voss
           Tactical Empathy, Fisher &amp; Ury, and David Omand.

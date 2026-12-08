@@ -61,6 +61,9 @@ export function useRoomTimer(onFinished: () => void, initialSec = 900): RoomTime
         osc.start(ctx.currentTime + offset);
         osc.stop(ctx.currentTime + offset + 0.9);
       });
+      window.setTimeout(() => {
+        ctx.close().catch(() => undefined);
+      }, 1500);
     } catch {
       // audio blocked by the browser
     }
