@@ -12,15 +12,11 @@ import type {
   DiamondZoneId,
   EnergyBlockId,
   TabId,
-  WizardGoal,
-  WizardGroupSize,
 } from '../types/workshop';
 
 interface WorkshopOsViewProps {
   onNavigateTab: (tab: TabId) => void;
   onOpenTech: (techId: string) => void;
-  onOpenWizard: () => void;
-  onQuickGenerate: (goal: WizardGoal, duration: 90 | 210 | 360, groupSize: WizardGroupSize) => void;
 }
 
 const ZONE_ORDER: DiamondZoneId[] = ['divergent', 'groan', 'convergent', 'closure'];
@@ -29,146 +25,86 @@ const ENERGY_ORDER: EnergyBlockId[] = ['morning', 'prelunch', 'postlunch', 'afte
 export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
   onNavigateTab,
   onOpenTech,
-  onOpenWizard,
-  onQuickGenerate,
 }) => {
   const [selectedZone, setSelectedZone] = useState<DiamondZoneId>('divergent');
   const [selectedEnergy, setSelectedEnergy] = useState<EnergyBlockId>('morning');
-  const [quickGoal, setQuickGoal] = useState<WizardGoal>('strategy');
-  const [quickDuration, setQuickDuration] = useState<90 | 210 | 360>(210);
-  const [quickGroup, setQuickGroup] = useState<WizardGroupSize>('medium');
 
   const zone = DIAMOND_ZONES[selectedZone];
   const energy = ENERGY_BLOCKS[selectedEnergy];
 
   return (
     <div className="space-y-10">
-      {/* Editorial Hero & Quick-Start Strip */}
+      {/* Hero: what the studio is and the four-stage journey */}
       <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="max-w-4xl">
           <p className="text-xs font-medium text-slate-500">
             Structured Analytic Techniques · Liberating Structures · Gamestorming · Sam Kaner
           </p>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
-            Design, Facilitate, and Document High-Rigor Strategic Workshops
+            How a good workshop is built
           </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
-            Combine intelligence-grade Structured Analytic Techniques with participatory facilitation
-            methods. Build biologically paced agendas, project interactive boards live in the
-            room, and export ready-to-print Facilitator Packets, Participant Workbooks, and
-            Executive Synthesis PDFs.
+            Every workshop in this studio follows the same journey: you <strong>set it up</strong> with a coach,{' '}
+            <strong>learn</strong> the techniques you need, <strong>run</strong> it with live boards and timers,
+            and <strong>deliver</strong> the results as ready-to-share reports. The ideas below explain why the
+            journey is shaped this way.
           </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={onOpenWizard}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Wand2 className="w-4 h-4" />
-              Start Guided Wizard
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('library')}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Browse {SAT_TECHNIQUES.length} Techniques
-              <ArrowRight className="w-3.5 h-3.5 text-slate-500" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('sandbox')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-slate-700 hover:text-slate-950 hover:bg-slate-100 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Open {BOARD_COUNT} Live Boards
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigateTab('pdfstudio')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg text-slate-700 hover:text-slate-950 hover:bg-slate-100 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              PDF Studio
-            </button>
-          </div>
         </div>
-
-        {/* Hairline Divider into Fast Workshop Generator */}
-        <div className="mt-8 pt-6 border-t border-slate-200">
-          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-4">
-            <h3 className="font-display text-sm font-bold text-slate-900">
-              Quick Agenda Generator
-            </h3>
-            <p className="text-xs text-slate-500">
-              Weave SATs, participatory formats, and biological breaks into a timed schedule
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.45fr_1fr_1fr_auto] gap-3 items-end">
-            <div>
-              <label
-                htmlFor="os-quick-goal"
-                className="block text-xs font-medium text-slate-600 mb-1.5"
+        <ol className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {[
+            {
+              n: 1,
+              title: 'Set up',
+              text: 'Six guided steps from purpose to a ready agenda, with a coach that asks you questions.',
+              tab: 'setup' as TabId,
+              cta: 'Start the guided setup',
+            },
+            {
+              n: 2,
+              title: 'Learn',
+              text: `${SAT_TECHNIQUES.length} techniques with strengths, limitations and when to avoid them.`,
+              tab: 'library' as TabId,
+              cta: 'Browse techniques',
+            },
+            {
+              n: 3,
+              title: 'Run',
+              text: `A live runner with timers, ${BOARD_COUNT} projection boards and scripts for difficult moments.`,
+              tab: 'builder' as TabId,
+              cta: 'Open the agenda',
+            },
+            {
+              n: 4,
+              title: 'Deliver',
+              text: 'Facilitator packets, participant workbooks and a synthesis report.',
+              tab: 'pdfstudio' as TabId,
+              cta: 'Reports & PDFs',
+            },
+          ].map((s) => (
+            <li key={s.n} className="rounded-xl border border-slate-200 bg-[#F8FAFC] p-4 flex flex-col justify-between gap-3">
+              <div>
+                <p className="flex items-center gap-2 font-display text-sm font-bold text-slate-900">
+                  <span className="w-6 h-6 rounded-full bg-slate-900 text-white text-[11px] flex items-center justify-center">
+                    {s.n}
+                  </span>
+                  {s.title}
+                </p>
+                <p className="mt-2 text-xs text-slate-600 leading-relaxed">{s.text}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab(s.tab)}
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                  s.n === 1 ? 'text-white bg-[#3730A3] hover:bg-[#312E81] px-3 py-2 rounded-lg w-fit' : 'text-[#3730A3] hover:underline'
+                }`}
               >
-                Primary Workshop Goal
-              </label>
-              <select
-                id="os-quick-goal"
-                value={quickGoal}
-                onChange={(e) => setQuickGoal(e.target.value as WizardGoal)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
-              >
-                <option value="strategy">Formulate Strategy (Rumelt Kernel)</option>
-                <option value="diagnosis">Diagnose Ambiguous Problem (ACH)</option>
-                <option value="stresstest">Stress-Test Plan &amp; Risks (Premortem)</option>
-                <option value="alignment">Align Conflicted Stakeholders (Red Hat)</option>
-                <option value="foresight">Long-Term Foresight &amp; Scenarios (2×2)</option>
-                <option value="appraisal">Appraise Policy Option (SWOT / PCFF)</option>
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="os-quick-duration"
-                className="block text-xs font-medium text-slate-600 mb-1.5"
-              >
-                Available Time
-              </label>
-              <select
-                id="os-quick-duration"
-                value={quickDuration}
-                onChange={(e) => setQuickDuration(Number(e.target.value) as 90 | 210 | 360)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
-              >
-                <option value={90}>Rapid Clinic (90 min)</option>
-                <option value={210}>Half-Day Sprint (3.5 hrs)</option>
-                <option value={360}>Full-Day Deep Dive (6 hrs)</option>
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="os-quick-group"
-                className="block text-xs font-medium text-slate-600 mb-1.5"
-              >
-                Group Size
-              </label>
-              <select
-                id="os-quick-group"
-                value={quickGroup}
-                onChange={(e) => setQuickGroup(e.target.value as WizardGroupSize)}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
-              >
-                <option value="small">Small Team (4–8 people)</option>
-                <option value="medium">Medium Group (9–16 people)</option>
-                <option value="large">Large Room (17–35+ people)</option>
-              </select>
-            </div>
-            <button
-              type="button"
-              onClick={() => onQuickGenerate(quickGoal, quickDuration, quickGroup)}
-              className="w-full px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
-            >
-              Generate Tailored Agenda
-            </button>
-          </div>
-        </div>
+                {s.n === 1 && <Wand2 className="w-3.5 h-3.5" />}
+                {s.cta}
+                {s.n !== 1 && <ArrowRight className="w-3.5 h-3.5" />}
+              </button>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* Interactive Diamond of Participatory Decision-Making */}

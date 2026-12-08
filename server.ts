@@ -235,6 +235,158 @@ async function createServer() {
     }
   });
 
+  /**
+   * Interactive design coach: asks one question at a time, follows up on the facilitator's
+   * answers, offers possibilities, and proposes concrete changes the user can accept.
+   */
+  app.post('/api/ai/coach', async (req, res) => {
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Gemini API key is not configured on the server. Add GEMINI_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const STEP_FOCUS: Record<string, string> = {
+      purpose: 'Purpose — why the workshop exists and the single focal question the room will work on.',
+      people: 'People — who is in the room, group size, format, who holds power, and likely group dynamics.',
+      outcomes: 'Outcomes — what must exist at the end, who decides and by which decision rule, what success looks like.',
+      methods: 'Methods — which techniques take the group from question to outcome along the diamond (open up, work through, narrow down, close).',
+      agenda: 'Agenda — timing, sequence, breaks and energy across the session.',
+      ready: 'Readiness — logistics, pre-reads, materials, roles and follow-up after the workshop.',
+      general: 'Any aspect of designing or running this workshop.',
+    };
+    const GOALS = ['strategy', 'diagnosis', 'stresstest', 'alignment', 'foresight', 'appraisal'];
+    const OUTCOMES = ['decision', 'options', 'diagnosis', 'tested-plan', 'scenarios', 'action-plan', 'alignment'];
+    const RISKS = ['groupthink', 'dominance', 'deadlock', 'mirroring', 'deception'];
+    const FIELDS = [
+      'title',
+      'focalQuestion',
+      'context',
+      'goal',
+      'participants',
+      'sponsor',
+      'decisionRule',
+      'successLooksLike',
+      'outcome',
+      'roomRisk',
+      'addTechnique',
+      'removeTechnique',
+    ];
+
+    const step = String(req.body?.step ?? 'general');
+    const focus = STEP_FOCUS[step] ?? STEP_FOCUS.general;
+    const mode = req.body?.mode === 'start' ? 'start' : 'reply';
+    const workshop = req.body?.workshop && typeof req.body.workshop === 'object' ? req.body.workshop : {};
+    const catalogue: Array<{ id: string; name: string; zone: string; minutes: number; bestFor: string }> =
+      Array.isArray(req.body?.catalogue)
+        ? req.body.catalogue
+            .slice(0, 80)
+            .filter((t: any) => t && typeof t.id === 'string')
+            .map((t: any) => ({
+              id: String(t.id).slice(0, 60),
+              name: String(t.name ?? '').slice(0, 80),
+              zone: String(t.zone ?? '').slice(0, 20),
+              minutes: Number(t.minutes) || 0,
+              bestFor: String(t.bestFor ?? '').slice(0, 160),
+            }))
+        : [];
+    const techIds = new Set(catalogue.map((t) => t.id));
+    const messages: Array<{ role: string; text: string }> = Array.isArray(req.body?.messages)
+      ? req.body.messages
+          .slice(-16)
+          .filter((m: any) => m && typeof m.text === 'string')
+          .map((m: any) => ({ role: m.role === 'user' ? 'Facilitator' : 'Coach', text: String(m.text).slice(0, 1500) }))
+      : [];
+
+    const transcript = messages.map((m) => `${m.role}: ${m.text}`).join('\n');
+    const task =
+      mode === 'start'
+        ? 'Open the conversation for this step: in one sentence reflect what is already filled in (or that it is empty), then ask your first question.'
+        : 'Respond to the facilitator’s latest message, then ask your next follow-up question.';
+
+    try {
+      const response = await ai.models.generateContent({
+        model: MODEL,
+        contents: [
+          `CURRENT STEP: ${focus}`,
+          `WORKSHOP STATE (JSON): ${JSON.stringify(workshop).slice(0, 6000)}`,
+          `TECHNIQUE CATALOGUE (id | name | diamond zone | minutes | best for):\n${catalogue
+            .map((t) => `${t.id} | ${t.name} | ${t.zone} | ${t.minutes} | ${t.bestFor}`)
+            .join('\n')}`,
+          `CONVERSATION SO FAR:\n${transcript || '(none yet)'}`,
+          `TASK: ${task}`,
+        ].join('\n\n'),
+        config: {
+          systemInstruction: [
+            'You are an experienced workshop design coach grounded in Sam Kaner (Diamond of Participatory Decision-Making), Liberating Structures, Gamestorming, Priya Parker and Heuer & Pherson structured analytic techniques.',
+            'You help a facilitator design a workshop step by step. Coach, do not take over: the facilitator stays the designer.',
+            'Rules:',
+            '- Ask exactly ONE focused question per reply, and make it the last sentence. If the facilitator asks you something directly, answer it briefly first.',
+            '- Build on the facilitator’s own words. If an answer is vague, contradictory or risky, say so kindly and probe deeper.',
+            '- Open up possibilities they may not have considered ("Another option is…", "Have you considered…"), especially about group dynamics, decision rights and what happens after the workshop.',
+            '- Keep the reply under 90 words, in plain English. Explain any technical term in a few words.',
+            '- quickReplies: 2–4 short answers (max 7 words each) the facilitator could tap in reply to your question; include an "I’m not sure" type option when helpful.',
+            '- insight: one short sentence explaining why your question matters (this teaches the facilitator).',
+            '- suggestions: only when the facilitator has given enough information, propose up to 3 concrete changes they can accept with one click, each with a one-sentence why. Otherwise return an empty list.',
+            `- Suggestion fields: ${FIELDS.join(', ')}. For goal use one of [${GOALS.join(', ')}]; for outcome one of [${OUTCOMES.join(', ')}]; for roomRisk one of [${RISKS.join(', ')}]; for addTechnique/removeTechnique use an id from the catalogue. For focalQuestion write a complete open question ending with "?".`,
+            '- Never invent facts about the organisation, people or context.',
+          ].join('\n'),
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              reply: { type: Type.STRING },
+              insight: { type: Type.STRING },
+              quickReplies: { type: Type.ARRAY, items: { type: Type.STRING } },
+              suggestions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    field: { type: Type.STRING, enum: FIELDS },
+                    value: { type: Type.STRING },
+                    why: { type: Type.STRING },
+                  },
+                  required: ['field', 'value', 'why'],
+                },
+              },
+            },
+            required: ['reply', 'insight', 'quickReplies', 'suggestions'],
+          },
+        },
+      });
+      const parsed = JSON.parse((response.text ?? '{}').trim());
+      const valid = (field: string, value: string) => {
+        if (!FIELDS.includes(field) || !value.trim()) return false;
+        if (field === 'goal') return GOALS.includes(value);
+        if (field === 'outcome') return OUTCOMES.includes(value);
+        if (field === 'roomRisk') return RISKS.includes(value);
+        if (field === 'addTechnique' || field === 'removeTechnique') return techIds.has(value);
+        return true;
+      };
+      res.json({
+        reply: String(parsed.reply ?? '').slice(0, 1200),
+        insight: String(parsed.insight ?? '').slice(0, 300),
+        quickReplies: (Array.isArray(parsed.quickReplies) ? parsed.quickReplies : [])
+          .map((q: unknown) => String(q).slice(0, 60))
+          .filter(Boolean)
+          .slice(0, 4),
+        suggestions: (Array.isArray(parsed.suggestions) ? parsed.suggestions : [])
+          .map((s: any) => ({
+            field: String(s?.field ?? ''),
+            value: String(s?.value ?? '').slice(0, 600),
+            why: String(s?.why ?? '').slice(0, 300),
+          }))
+          .filter((s: { field: string; value: string }) => valid(s.field, s.value))
+          .slice(0, 3),
+      });
+    } catch (err) {
+      handleAiError(res, err);
+    }
+  });
+
   app.post('/api/ai/groan-coach', async (req, res) => {
     const ai = getAiClient();
     if (!ai) {

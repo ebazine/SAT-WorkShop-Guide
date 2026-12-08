@@ -29,6 +29,8 @@ import {
 } from '../utils/workshopLogic';
 import { localIsoDate } from '../utils/workspaceStore';
 import { MenuButton } from './MenuButton';
+import { RunOfShowStrip } from './RunOfShowStrip';
+import { ALL_ZONES, ZONE_STYLE } from './zoneStyles';
 
 interface AgendaCritique {
   verdict: string;
@@ -59,46 +61,6 @@ interface AgendaBuilderViewProps {
   onImportJson: (file: File) => void;
 }
 
-export const ZONE_STYLE: Record<
-  AgendaZoneId,
-  { bar: string; barText: string; edge: string; chip: string; dot: string }
-> = {
-  divergent: {
-    bar: 'bg-amber-400',
-    barText: 'text-amber-950',
-    edge: 'border-l-amber-400',
-    chip: 'bg-amber-50 text-amber-900 ring-amber-200',
-    dot: 'bg-amber-500',
-  },
-  groan: {
-    bar: 'bg-[#4F46E5]',
-    barText: 'text-white',
-    edge: 'border-l-[#4F46E5]',
-    chip: 'bg-indigo-50 text-indigo-900 ring-indigo-200',
-    dot: 'bg-[#4F46E5]',
-  },
-  convergent: {
-    bar: 'bg-teal-500',
-    barText: 'text-white',
-    edge: 'border-l-teal-500',
-    chip: 'bg-teal-50 text-teal-900 ring-teal-200',
-    dot: 'bg-teal-500',
-  },
-  closure: {
-    bar: 'bg-emerald-600',
-    barText: 'text-white',
-    edge: 'border-l-emerald-600',
-    chip: 'bg-emerald-50 text-emerald-900 ring-emerald-200',
-    dot: 'bg-emerald-600',
-  },
-  break: {
-    bar: 'bg-slate-200 bg-[repeating-linear-gradient(135deg,transparent,transparent_4px,rgba(255,255,255,0.7)_4px,rgba(255,255,255,0.7)_8px)]',
-    barText: 'text-slate-600',
-    edge: 'border-l-slate-300',
-    chip: 'bg-slate-100 text-slate-600 ring-slate-200',
-    dot: 'bg-slate-400',
-  },
-};
 
 const ZONE_BAR_COLORS: Record<DiamondZoneId, string> = {
   divergent: 'bg-amber-500',
@@ -108,7 +70,6 @@ const ZONE_BAR_COLORS: Record<DiamondZoneId, string> = {
 };
 
 const ZONE_ORDER: DiamondZoneId[] = ['divergent', 'groan', 'convergent', 'closure'];
-const ALL_ZONES: AgendaZoneId[] = ['divergent', 'groan', 'convergent', 'closure', 'break'];
 
 function newUid(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -188,16 +149,6 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
       ? ((nowMinutes - startMin) / diag.totalMinutes) * 100
       : null;
 
-  const hourTicks = useMemo(() => {
-    if (diag.totalMinutes <= 0) return [] as Array<{ pct: number; label: string }>;
-    const ticks: Array<{ pct: number; label: string }> = [];
-    const firstHour = Math.ceil(startMin / 60) * 60;
-    for (let t = firstHour; t <= startMin + diag.totalMinutes; t += 60) {
-      const pct = ((t - startMin) / diag.totalMinutes) * 100;
-      if (pct > 9 && pct < 91) ticks.push({ pct, label: addMinutesToClock('00:00', t) });
-    }
-    return ticks;
-  }, [startMin, diag.totalMinutes]);
 
   const addQuickBlock = (item: Omit<AgendaItem, 'uid'>, prepend = false) => {
     const created: AgendaItem = { ...item, uid: newUid('blk') };
@@ -524,79 +475,13 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
 
       {/* Run-of-show timeline */}
       {agenda.items.length > 0 && (
-        <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5" aria-label="Run of show timeline">
-          <div className={`flex flex-wrap items-baseline justify-between gap-2 ${nowPct !== null ? 'mb-6' : 'mb-3'}`}>
-            <h2 className="font-display text-sm font-bold text-slate-900">Run of show</h2>
-            <p className="text-xs text-slate-500 tabular-nums">
-              <span className="font-mono font-semibold text-slate-800">{agenda.startTime}</span> →{' '}
-              <span className="font-mono font-semibold text-slate-800">{diag.endClock}</span> ·{' '}
-              {formatMinutes(diag.totalMinutes)} · click a block to jump to it
-            </p>
-          </div>
-          <div className="relative">
-            <div className="flex h-11 rounded-lg overflow-hidden gap-[2px] bg-white">
-              {agenda.items.map((it, idx) => {
-                const style = ZONE_STYLE[it.zone] ?? ZONE_STYLE.break;
-                const pct = diag.totalMinutes > 0 ? (it.duration / diag.totalMinutes) * 100 : 0;
-                const isActive = runnerOpen && idx === safeRunnerIdx;
-                return (
-                  <button
-                    key={it.uid}
-                    type="button"
-                    onClick={() => focusItem(it.uid, idx)}
-                    title={`${it.title} · ${it.duration} min · ${zoneLabel(it.zone)}`}
-                    aria-label={`${it.title}, ${it.duration} minutes`}
-                    className={`relative h-full min-w-[6px] px-1.5 text-left overflow-hidden cursor-pointer transition-[filter] hover:brightness-95 ${style.bar} ${style.barText} ${
-                      isActive ? 'ring-2 ring-inset ring-slate-900' : ''
-                    }`}
-                    style={{ flexGrow: it.duration, flexBasis: 0 }}
-                  >
-                    {pct > 9 && (
-                      <span className="block text-[10px] font-semibold leading-tight truncate">
-                        {it.title.replace(/\s*\(.*\)\s*$/, '')}
-                      </span>
-                    )}
-                    {pct > 6 && (
-                      <span className="block text-[10px] font-mono opacity-80 tabular-nums">{it.duration}m</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-            {nowPct !== null && (
-              <div
-                className="absolute -top-1.5 -bottom-1.5 w-0.5 bg-rose-500 rounded pointer-events-none"
-                style={{ left: `${nowPct}%` }}
-                aria-hidden="true"
-              >
-                <span className="absolute -top-4 -translate-x-1/2 text-[9px] font-bold text-rose-600 uppercase">
-                  now
-                </span>
-              </div>
-            )}
-          </div>
-          <div className="relative h-4 mt-1.5 text-[10px] font-mono text-slate-400 tabular-nums">
-            <span className="absolute left-0">{agenda.startTime}</span>
-            {hourTicks.map((t) => (
-              <span
-                key={t.label}
-                className="absolute -translate-x-1/2 hidden sm:inline"
-                style={{ left: `${t.pct}%` }}
-              >
-                {t.label}
-              </span>
-            ))}
-            <span className="absolute right-0">{diag.endClock}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500">
-            {ALL_ZONES.map((z) => (
-              <span key={z} className="inline-flex items-center gap-1.5">
-                <span className={`w-2 h-2 rounded-sm ${ZONE_STYLE[z].dot}`} />
-                {zoneLabel(z)}
-              </span>
-            ))}
-          </div>
-        </section>
+        <RunOfShowStrip
+          agenda={agenda}
+          activeIdx={runnerOpen ? safeRunnerIdx : null}
+          nowPct={nowPct}
+          onSelect={focusItem}
+          hint="click a block to jump to it"
+        />
       )}
 
       {/* Ready-Made Blueprints */}

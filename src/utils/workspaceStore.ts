@@ -18,8 +18,9 @@ import type {
   WorkshopLibrary,
   WorkspaceSnapshot,
 } from '../types/workshop';
+import { createDefaultBrief, normalizeBrief } from './setupLogic';
 
-export const WORKSPACE_VERSION = 5;
+export const WORKSPACE_VERSION = 6;
 export const LEGACY_STORAGE_KEY = 'sat_workshop_studio_v4';
 export const LIBRARY_STORAGE_KEY = 'sat_workshop_studio_library_v5';
 
@@ -51,10 +52,11 @@ export function createBlueprintAgenda(bpId: string): WorkshopAgenda {
 
 /** The fully populated demo kit (sample data on every board). */
 export function createDemoWorkspace(): WorkspaceSnapshot {
+  const agenda = createBlueprintAgenda('strategy-sprint');
   return {
     version: WORKSPACE_VERSION,
     pdfMeta: { ...DEFAULT_PDF_META, date: localIsoDate() },
-    agenda: createBlueprintAgenda('strategy-sprint'),
+    agenda,
     ach: clone(ACH_SAMPLE),
     kac: clone(KAC_SAMPLE),
     premortem: clone(PREMORTEM_SAMPLE),
@@ -65,6 +67,21 @@ export function createDemoWorkspace(): WorkspaceSnapshot {
     indicators: clone(INDICATORS_SAMPLE),
     retro: clone(RETRO_SAMPLE),
     parkingLot: clone(PARKING_LOT_SAMPLE),
+    brief: createDefaultBrief({
+      context:
+        'Partner adoption of the new reporting portal and compliance reporting have been uneven across the portfolio. Leadership wants a clear direction for the next three years.',
+      goal: 'strategy',
+      groupSize: 'medium',
+      format: 'in-person',
+      roomRisks: ['groupthink'],
+      hasOutsiders: true,
+      sponsor: 'Head of Unit',
+      outcomes: ['decision', 'tested-plan', 'action-plan'],
+      successLooksLike:
+        'A direction the sponsor can sign off, the three biggest risks with fixes, and named owners for the first 90 days.',
+      shortlist: agenda.items.map((i) => i.techId).filter((id): id is string => Boolean(id)),
+      durationMin: agenda.items.reduce((s, i) => s + i.duration, 0),
+    }),
   };
 }
 
@@ -127,6 +144,7 @@ export function createBlankWorkspace(title = 'Untitled Workshop'): WorkspaceSnap
     indicators: [],
     retro: { prompt: '', cards: [] },
     parkingLot: [],
+    brief: createDefaultBrief(),
   };
 }
 
@@ -139,10 +157,17 @@ type Loose = Record<string, unknown> & { [k: string]: any };
 export function normalizeWorkspace(raw: unknown, fallback: WorkspaceSnapshot): WorkspaceSnapshot {
   const d = (raw && typeof raw === 'object' ? raw : {}) as Loose;
   const fb = fallback;
+  const agenda: WorkshopAgenda = d.agenda && Array.isArray(d.agenda.items) ? d.agenda : fb.agenda;
+  // Workshops saved before the guided setup existed: derive the brief from their own agenda.
+  const derivedBrief = () =>
+    createDefaultBrief({
+      shortlist: agenda.items.map((i) => i.techId).filter((id): id is string => Boolean(id)),
+      durationMin: agenda.items.reduce((sum, i) => sum + (Number(i.duration) || 0), 0) || 210,
+    });
   return {
     version: WORKSPACE_VERSION,
     pdfMeta: d.pdfMeta && typeof d.pdfMeta === 'object' ? { ...fb.pdfMeta, ...d.pdfMeta } : fb.pdfMeta,
-    agenda: d.agenda && Array.isArray(d.agenda.items) ? d.agenda : fb.agenda,
+    agenda,
     ach: d.ach && Array.isArray(d.ach.hypotheses) && Array.isArray(d.ach.evidence) ? d.ach : fb.ach,
     kac: Array.isArray(d.kac) ? d.kac : fb.kac,
     premortem: d.premortem && Array.isArray(d.premortem.items) ? d.premortem : fb.premortem,
@@ -160,6 +185,7 @@ export function normalizeWorkspace(raw: unknown, fallback: WorkspaceSnapshot): W
     indicators: Array.isArray(d.indicators) ? d.indicators : fb.indicators,
     retro: d.retro && Array.isArray(d.retro.cards) ? d.retro : fb.retro,
     parkingLot: Array.isArray(d.parkingLot) ? d.parkingLot : fb.parkingLot,
+    brief: d.brief && typeof d.brief === 'object' ? normalizeBrief(d.brief) : derivedBrief(),
   };
 }
 

@@ -1,7 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { GitCompareArrows, Plus, Search, X } from 'lucide-react';
 import { SAT_TO_BOARD } from '../data/referenceData';
+import { TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
+import { TechniqueCompareModal } from './TechniqueCompareModal';
+import { EffortMeter } from './TechniqueInsightBits';
 import type {
   ActivityTag,
   DiamondZoneId,
@@ -16,8 +19,8 @@ interface LibraryViewProps {
 }
 
 const METHODOLOGY_TABS: Array<{ value: 'all' | Methodology; label: string }> = [
-  { value: 'all', label: 'All (36)' },
-  { value: 'SAT', label: 'SATs (28)' },
+  { value: 'all', label: `All (${SAT_TECHNIQUES.length})` },
+  { value: 'SAT', label: `SATs (${SAT_TECHNIQUES.filter((t) => t.methodology === 'SAT').length})` },
   { value: 'Liberating Structures', label: 'Liberating Structures' },
   { value: 'Gamestorming', label: 'Gamestorming' },
   { value: 'Kaner Participatory', label: 'Kaner & Participatory' },
@@ -29,6 +32,12 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
   const [activity, setActivity] = useState<'all' | ActivityTag>('all');
   const [zone, setZone] = useState<'all' | DiamondZoneId>('all');
   const [family, setFamily] = useState<'all' | TechniqueFamily>('all');
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const toggleCompare = (id: string) =>
+    setCompareIds((ids) =>
+      ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= 3 ? [...ids.slice(1), id] : [...ids, id]
+    );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -39,7 +48,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
       if (family !== 'all' && t.family !== family) return false;
       if (
         q &&
-        !`${t.name} ${t.methodology} ${t.family} ${t.summary} ${t.biases.join(' ')} ${t.rumelt} ${t.remoteTip}`
+        !`${t.name} ${t.methodology} ${t.family} ${t.summary} ${t.biases.join(' ')} ${t.rumelt} ${t.remoteTip} ${
+          TECHNIQUE_INSIGHTS[t.id]?.bestFor ?? ''
+        }`
           .toLowerCase()
           .includes(q)
       ) {
@@ -68,15 +79,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#3730A3]">
-            28 SATs · 8 Participatory &amp; Gamestorming Methods
-          </p>
-          <h2 className="font-display text-2xl font-bold text-slate-900">
-            Complete Technique Library
-          </h2>
-          <p className="text-sm text-slate-600 mt-1">
-            Every technique includes step-by-step timed prompts, cognitive biases mitigated, remote
-            adaptations, and 1-click PDF instruction cards.
+          <p className="text-xs font-medium text-[#3730A3]">Learn the methods</p>
+          <h2 className="font-display text-2xl font-bold text-slate-900">Technique library</h2>
+          <p className="text-sm text-slate-600 mt-1 max-w-2xl">
+            Each card says what the technique is best for, one strength and one limitation, and how much it asks
+            of you. Open a card for the full pros and cons, or tick two or three to compare them side by side.
           </p>
         </div>
         <div className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
@@ -115,7 +122,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
               aria-label="Search techniques"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search technique, bias, or remote tip..."
+              placeholder="Search by name, situation or bias…"
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
             />
           </div>
@@ -189,10 +196,14 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((t) => {
             const hasBoard = Boolean(SAT_TO_BOARD[t.id]);
+            const insight = TECHNIQUE_INSIGHTS[t.id];
+            const comparing = compareIds.includes(t.id);
             return (
               <article
                 key={t.id}
-                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl p-5 flex flex-col justify-between transition-colors"
+                className={`bg-white border rounded-xl p-5 flex flex-col justify-between transition-colors ${
+                  comparing ? 'border-[#3730A3] ring-1 ring-[#3730A3]/30' : 'border-slate-200 hover:border-slate-300'
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -206,24 +217,49 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
                       {t.duration}m
                     </span>
                   </div>
-                  <h3 className="mt-2 font-display text-base font-bold text-slate-900">
-                    {t.name}
-                  </h3>
-                  <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{t.summary}</p>
-                  <p className="mt-3 text-[11px] text-slate-500">
-                    <span className="font-semibold text-slate-700">Mitigates: </span>
-                    {t.biases.slice(0, 3).join(', ')}
-                  </p>
+                  <h3 className="mt-2 font-display text-base font-bold text-slate-900">{t.name}</h3>
+                  {insight ? (
+                    <>
+                      <p className="mt-1.5 text-xs text-slate-800 font-medium leading-relaxed">{insight.bestFor}</p>
+                      <div className="mt-3 space-y-1.5 text-xs leading-snug">
+                        <p className="text-slate-700">
+                          <span className="font-bold text-emerald-700">+ </span>
+                          {insight.strengths[0]}
+                        </p>
+                        <p className="text-slate-700">
+                          <span className="font-bold text-amber-700">− </span>
+                          {insight.limitations[0]}
+                        </p>
+                      </div>
+                      <div className="mt-3">
+                        <EffortMeter insight={insight} compact />
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{t.summary}</p>
+                  )}
                 </div>
 
                 <div className="mt-4 pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenTech(t.id)}
-                    className="text-xs font-semibold text-[#3730A3] hover:text-[#312E81] transition-colors cursor-pointer"
-                  >
-                    Script &amp; PDF →
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onOpenTech(t.id)}
+                      className="text-xs font-semibold text-[#3730A3] hover:text-[#312E81] transition-colors cursor-pointer"
+                    >
+                      Pros, cons &amp; script →
+                    </button>
+                    <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={comparing}
+                        onChange={() => toggleCompare(t.id)}
+                        aria-label={`Compare ${t.name}`}
+                        className="rounded border-slate-300 text-[#3730A3]"
+                      />
+                      Compare
+                    </label>
+                  </div>
                   <button
                     type="button"
                     onClick={() => onAddToAgenda(t.id)}
@@ -239,6 +275,44 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
           })}
         </div>
       )}
+
+      {compareIds.length > 0 && (
+        <div className="sticky bottom-4 z-20 flex justify-center no-print">
+          <div className="inline-flex items-center gap-3 rounded-full bg-slate-900 text-white pl-4 pr-1.5 py-1.5 shadow-xl">
+            <span className="text-xs font-semibold">
+              {compareIds.length} selected{compareIds.length < 2 ? ' — pick one more' : ''}
+            </span>
+            <button
+              type="button"
+              disabled={compareIds.length < 2}
+              onClick={() => setCompareOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-slate-900 text-xs font-bold disabled:opacity-50 cursor-pointer"
+            >
+              <GitCompareArrows className="w-3.5 h-3.5" />
+              Compare side by side
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompareIds([])}
+              aria-label="Clear comparison"
+              className="p-1.5 rounded-full text-slate-300 hover:text-white cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {compareOpen && (
+        <TechniqueCompareModal
+          ids={compareIds}
+          onClose={() => setCompareOpen(false)}
+          onRemove={(id) => setCompareIds((ids) => ids.filter((x) => x !== id))}
+          onOpenTech={onOpenTech}
+          onAdd={onAddToAgenda}
+        />
+      )}
     </div>
   );
 };
+
