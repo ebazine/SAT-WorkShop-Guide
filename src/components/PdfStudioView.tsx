@@ -181,8 +181,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Complete Facilitator Packet
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-              Full timed Run-of-Show from your Agenda Builder, step-by-step verbatim prompts,
-              remote/hybrid adaptations for every included technique, and Groan Zone rescue scripts.
+              A colour-coded timeline of the day, the timed run of show, a step-by-step script for
+              every technique in your agenda (with online tips and pitfalls), and rescue scripts for
+              difficult moments.
             </p>
           </div>
           <button
@@ -202,8 +203,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Participant Blank Workbook
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-              Ready-to-print participant handouts: Focal Question cover, Ground Rules, plus clean
-              blank canvases for KAC, ACH grid, Premortem, 2×2 Futures, and Bowtie Analysis.
+              Print-ready handouts: the focal question, ground rules and agenda, then one worksheet
+              per page with room to write: KAC, ACH grid, Premortem, 2×2 futures, Bowtie and Keep ·
+              Develop · Stop · Start.
             </p>
           </div>
           <button
@@ -223,9 +225,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Post-Workshop Synthesis Report
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-              Compiles BLUF and all live data from your boards &amp; Parking Lot into an
-              executive-ready PDF: ACH leader, KAC buckets, Premortem risks, 2×2 Worlds, Bowtie,
-              PCFF, Indicators, and Keep · Develop · Stop · Start.
+              Turns your BLUF and live boards into an executive-ready report with key-figure tiles,
+              an ACH score chart and evidence matrix, risk tables, 2×2 worlds, Bowtie, PCFF,
+              indicators and actions. Empty boards are left out.
             </p>
           </div>
           <button
@@ -243,11 +245,11 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             <div>
               <p className="font-mono text-xs font-semibold text-slate-500">04.</p>
               <h3 className="mt-1 font-display text-base font-bold text-slate-900">
-                Single-Technique Instruction Card
+                Single-Technique Guide
               </h3>
               <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                Pick any of the 36 techniques to export a standalone facilitator card with timing,
-                prompts, materials, and remote tips.
+                Pick any technique to export a standalone guide: when to use it, strengths and
+                limitations, timed steps, materials, online tips and pitfalls.
               </p>
             </div>
             <select
@@ -269,7 +271,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-xs font-semibold transition-colors cursor-pointer"
           >
             <FileDown className="w-4 h-4" />
-            Download Instruction Card (.pdf)
+            Download Technique Guide (.pdf)
           </button>
         </article>
 
@@ -280,10 +282,9 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
               Room Wall Posters &amp; Ground Rules Pack
             </h3>
             <p className="mt-2 text-xs text-slate-600 leading-relaxed max-w-2xl">
-              Generates a 3-page printable poster set to tape onto your workshop room walls: (Page
-              1) Safe-Space Ground Rules &amp; Inquiry Norms (Omand + Fisher &amp; Ury + Kaner),
-              (Page 2) The Groan Zone Normalization Guide, and (Page 3) Holger Nils Pohl’s Spacious
-              Writing &amp; Card Rules.
+              Landscape posters in large type to tape onto the walls: your focal question, ground
+              rules, the groan zone (“you are here”), card-writing rules and the 1–5 gradients of
+              agreement scale.
             </p>
           </div>
           <button
@@ -292,7 +293,7 @@ export const PdfStudioView: React.FC<PdfStudioViewProps> = ({
             className="mt-6 sm:self-start inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-900 text-xs font-semibold transition-colors cursor-pointer"
           >
             <FileDown className="w-4 h-4" />
-            Download 3-Page Wall Posters (.pdf)
+            Download Wall Posters (.pdf)
           </button>
         </article>
       </div>

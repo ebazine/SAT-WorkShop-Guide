@@ -625,7 +625,7 @@ export default function App() {
           ? generateParticipantWorkbookPdf(ws)
           : kind === 'synthesis'
           ? generateSynthesisReportPdf(ws)
-          : generateWallPostersPdf(ws.pdfMeta.org);
+          : generateWallPostersPdf(ws);
       notify(`Downloaded ${fn}`);
     },
     [ws, notify]
