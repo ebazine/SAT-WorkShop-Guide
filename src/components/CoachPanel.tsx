@@ -5,6 +5,7 @@ import { TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
 import type { CoachMessage, CoachSuggestion, SetupStepId, WorkspaceSnapshot } from '../types/workshop';
 import { describeSuggestion, offlineCoachTurn, summarizeForCoach } from '../utils/setupLogic';
+import { AI_KEY_CHANGED, STATIC_HOSTING, openAiKeyDialog } from '../ai/staticApi';
 
 const CATALOGUE = SAT_TECHNIQUES.map((t) => ({
   id: t.id,
@@ -33,6 +34,13 @@ function checkAiAvailable(): Promise<boolean> {
       });
   }
   return aiStatusPromise;
+}
+
+// A new or removed key (static hosting) invalidates the cached answer.
+if (typeof window !== 'undefined') {
+  window.addEventListener(AI_KEY_CHANGED, () => {
+    aiStatusPromise = null;
+  });
 }
 
 function newId(): string {
@@ -74,12 +82,20 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
 
   useEffect(() => {
     aliveRef.current = true;
-    checkAiAvailable().then((ok) => {
-      if (aliveRef.current) setAiAvailable(ok);
-    });
+    const refresh = () =>
+      checkAiAvailable().then((ok) => {
+        if (aliveRef.current) setAiAvailable(ok);
+      });
+    refresh();
+    const onKeyChanged = () => {
+      // Run after the module-level listener above has cleared the cache.
+      setTimeout(refresh, 0);
+    };
+    window.addEventListener(AI_KEY_CHANGED, onKeyChanged);
     return () => {
       aliveRef.current = false;
       abortRef.current?.abort();
+      window.removeEventListener(AI_KEY_CHANGED, onKeyChanged);
     };
   }, []);
 
@@ -368,8 +384,24 @@ export const CoachPanel: React.FC<CoachPanelProps> = ({
             </p>
             {aiAvailable === false && (
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                The AI service is not configured on this server, so I’ll use the built-in question guide. Add a{' '}
-                <code className="font-mono">GEMINI_API_KEY</code> for adaptive follow-ups and suggestions.
+                {STATIC_HOSTING ? (
+                  <>
+                    I’m using the built-in question guide.{' '}
+                    <button
+                      type="button"
+                      onClick={openAiKeyDialog}
+                      className="font-semibold text-[#3730A3] underline cursor-pointer"
+                    >
+                      Add a Gemini API key
+                    </button>{' '}
+                    for adaptive follow-ups and suggestions.
+                  </>
+                ) : (
+                  <>
+                    The AI service is not configured on this server, so I’ll use the built-in question guide. Add a{' '}
+                    <code className="font-mono">GEMINI_API_KEY</code> for adaptive follow-ups and suggestions.
+                  </>
+                )}
               </p>
             )}
             <button
