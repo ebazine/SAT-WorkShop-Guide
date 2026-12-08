@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { GROAN_SITUATIONS } from '../data/referenceData';
+import { TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
 import type { Technique, WorkspaceSnapshot } from '../types/workshop';
 import { addMinutesToClock, evaluateAch, formatMinutes, zoneLabel } from './workshopLogic';
@@ -334,8 +335,31 @@ export function generateSingleTechPdf(tech: Technique, org: string): string {
   ]);
   pdf.h2('Overview, Materials & Remote Adaptation');
   pdf.para(tech.summary);
+  const insight = TECHNIQUE_INSIGHTS[tech.id];
+  if (insight) {
+    pdf.para(`Best for: ${insight.bestFor}`, 9.6, [15, 23, 42]);
+  }
   pdf.para(`Materials Needed: ${tech.materials}`, 9.3, [15, 23, 42]);
   pdf.para(`Remote / Hybrid Adaptation: ${tech.remoteTip}`, 9.2, [55, 48, 163]);
+  if (insight) {
+    pdf.h2('When to Use It: Strengths, Limitations & Alternatives');
+    pdf.h3('Strengths');
+    insight.strengths.forEach((x) => pdf.bullet(x));
+    pdf.h3('Limitations');
+    insight.limitations.forEach((x) => pdf.bullet(x));
+    pdf.h3('Avoid it when');
+    insight.avoidWhen.forEach((x) => pdf.bullet(x));
+    const alts = insight.alternatives
+      .map((a) => {
+        const t = SAT_TECHNIQUES.find((x) => x.id === a.id);
+        return t ? `${t.name}: if ${a.when}` : null;
+      })
+      .filter((x): x is string => Boolean(x));
+    if (alts.length > 0) {
+      pdf.h3('Try instead');
+      alts.forEach((x) => pdf.bullet(x));
+    }
+  }
   pdf.h2('Step-by-Step Facilitation Script');
   tech.steps.forEach((s, i) => {
     pdf.h3(`${i + 1}. ${s.title} (${s.min} min)`);

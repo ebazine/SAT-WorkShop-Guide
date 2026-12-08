@@ -16,6 +16,7 @@ import {
   Info,
   Keyboard,
   Menu,
+  MessageCircleQuestion,
   MessageSquareWarning,
   ParkingSquare,
   Presentation,
@@ -26,9 +27,9 @@ import {
   X,
 } from 'lucide-react';
 import { AgendaBuilderView } from './components/AgendaBuilderView';
+import { CoachPanel } from './components/CoachPanel';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { GroanZoneView } from './components/GroanZoneView';
-import { GuidedWizardModal, type AiStarterKitPayload } from './components/GuidedWizardModal';
 import { LibraryView } from './components/LibraryView';
 import { LiveBoardsView } from './components/LiveBoardsView';
 import { ParkingLotDrawer } from './components/ParkingLotDrawer';
@@ -38,20 +39,25 @@ import { MOD_KEY, ShortcutsModal } from './components/ShortcutsModal';
 import { TechniqueModal } from './components/TechniqueModal';
 import { WorkshopManagerModal } from './components/WorkshopManagerModal';
 import { WorkshopOsView } from './components/WorkshopOsView';
-import { BLUEPRINTS, BOARD_COUNT, RISK_TO_SCRIPT } from './data/referenceData';
+import { SetupStudio } from './components/setup/SetupStudio';
+import { BLUEPRINTS, BOARD_COUNT } from './data/referenceData';
+import { SETUP_STEPS } from './data/setupGuide';
 import { SAT_TECHNIQUES } from './data/techniques';
 import type {
-  AgendaItem,
+  AiStarterKitPayload,
   BoardId,
+  CoachMessage,
+  CoachSuggestion,
   SavedWorkshop,
   TabId,
-  WizardConfig,
-  WizardGoal,
-  WizardGroupSize,
+  SetupStepId,
   WorkshopLibrary,
   WorkspaceSnapshot,
 } from './types/workshop';
+import { loadCoachLog, saveCoachLog, trimMessages } from './utils/coachStore';
 import { useHistoryState } from './utils/history';
+import { applySuggestion, describeSuggestion } from './utils/setupLogic';
+import { applyStarterKit } from './utils/starterKit';
 import {
   generateFacilitatorPacketPdf,
   generateParticipantWorkbookPdf,
@@ -64,7 +70,6 @@ import {
   buildAgendaMarkdown,
   buildFullSynthesisMarkdown,
   formatMinutes,
-  generateTailoredAgendaItems,
 } from './utils/workshopLogic';
 import {
   createBlankWorkspace,
@@ -83,35 +88,40 @@ type IconType = React.ComponentType<{ className?: string }>;
 
 const NAV_GROUPS: Array<{ label: string; items: Array<{ id: TabId; label: string; icon: IconType }> }> = [
   {
-    label: 'Plan',
+    label: '1 · Set up',
+    items: [{ id: 'setup', label: 'Guided setup', icon: Wand2 }],
+  },
+  {
+    label: '2 · Learn',
     items: [
-      { id: 'framework', label: 'Workshop OS', icon: Compass },
-      { id: 'library', label: 'Technique Library', icon: BookOpen },
-      { id: 'builder', label: 'Agenda & Runner', icon: CalendarClock },
+      { id: 'framework', label: 'How it works', icon: Compass },
+      { id: 'library', label: 'Technique library', icon: BookOpen },
     ],
   },
   {
-    label: 'Facilitate',
+    label: '3 · Run',
     items: [
-      { id: 'scripts', label: 'Groan Zone', icon: MessageSquareWarning },
-      { id: 'sandbox', label: 'Live Boards', icon: Presentation },
+      { id: 'builder', label: 'Agenda & runner', icon: CalendarClock },
+      { id: 'sandbox', label: 'Live boards', icon: Presentation },
+      { id: 'scripts', label: 'Difficult moments', icon: MessageSquareWarning },
     ],
   },
   {
-    label: 'Deliver',
-    items: [{ id: 'pdfstudio', label: 'PDF Studio', icon: FileDown }],
+    label: '4 · Deliver',
+    items: [{ id: 'pdfstudio', label: 'Reports & PDFs', icon: FileDown }],
   },
 ];
 
-const TAB_ORDER: TabId[] = ['framework', 'library', 'builder', 'scripts', 'sandbox', 'pdfstudio'];
+const TAB_ORDER: TabId[] = ['setup', 'framework', 'library', 'builder', 'sandbox', 'scripts', 'pdfstudio'];
 
 const TAB_BREADCRUMB: Record<TabId, string> = {
-  framework: 'Workshop OS',
-  library: 'Technique Library',
-  builder: 'Agenda & Live Runner',
-  scripts: 'Groan Zone & Biases',
-  sandbox: 'Live Workshop Boards',
-  pdfstudio: 'PDF & Export Studio',
+  setup: 'Guided setup',
+  framework: 'How it works',
+  library: 'Technique library',
+  builder: 'Agenda & live runner',
+  sandbox: 'Live workshop boards',
+  scripts: 'Difficult moments in the room',
+  pdfstudio: 'Reports & PDFs',
 };
 
 const BOARD_NAMES: Record<BoardId, string> = {
@@ -144,10 +154,6 @@ function safeStorage(): Storage | null {
   } catch {
     return null;
   }
-}
-
-function groupLabel(size: WizardGroupSize): string {
-  return size === 'small' ? '4–8 participants' : size === 'medium' ? '9–16 participants' : '17–35+ participants';
 }
 
 function isTypingTarget(el: EventTarget | null): boolean {
@@ -186,12 +192,14 @@ export default function App() {
   const ws = history.value;
   const setWs = history.set;
 
-  const [activeTab, setActiveTab] = useState<TabId>('framework');
+  const [activeTab, setActiveTab] = useState<TabId>('setup');
+  const [setupStep, setSetupStep] = useState<SetupStepId>('purpose');
+  const [coachDrawerOpen, setCoachDrawerOpen] = useState(false);
+  const [coachLog, setCoachLog] = useState(loadCoachLog);
   const [activeBoard, setActiveBoard] = useState<BoardId>('ach');
   const [projectionMode, setProjectionMode] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [modalTechId, setModalTechId] = useState<string | null>(null);
-  const [wizardOpen, setWizardOpen] = useState(false);
   const [parkingOpen, setParkingOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
@@ -455,156 +463,52 @@ export default function App() {
     [setWs, resetRunner, notifyUndoable]
   );
 
-  const handleQuickGenerate = useCallback(
-    (goal: WizardGoal, duration: 90 | 210 | 360, groupSize: WizardGroupSize) => {
-      const items = generateTailoredAgendaItems(
-        { goal, duration, groupSize, roomRisk: 'groupthink' },
-        SAT_TECHNIQUES,
-        `q_${Date.now()}`
-      );
-      const titles: Record<WizardGoal, [string, string]> = {
-        strategy: [
-          'Strategic Formulation Workshop (Rumelt Kernel × SATs)',
-          'What is our core strategic diagnosis, guiding policy, and coherent action set?',
-        ],
-        diagnosis: [
-          'Diagnostic Inquiry Workshop (ACH & Debiasing)',
-          'Which competing explanation best accounts for the evidence—and what could refute it?',
-        ],
-        stresstest: [
-          'Plan Stress-Test & Antifragility Clinic',
-          'How could our current plan fail spectacularly, and what fixes & tripwires protect it?',
-        ],
-        alignment: [
-          'Multi-Stakeholder Alignment & Counterpart Lab',
-          'How do we bridge competing frames and build a sustainable agreement everyone backs?',
-        ],
-        foresight: [
-          'Strategic Foresight & 2×2 Scenario Lab',
-          'What distinct futures could emerge over the next 3–5 years, and what no-regret moves prepare us?',
-        ],
-        appraisal: [
-          'Policy Option Appraisal Clinic',
-          'Which policy option balances strategic leverage, risks, and implementation feasibility?',
-        ],
-      };
-      const [title, question] = titles[goal];
-      setWs(
-        (prev) => ({
-          ...prev,
-          agenda: { title, startTime: '09:00', question, participants: groupLabel(groupSize), items },
-        }),
-        { checkpoint: true }
-      );
-      resetRunner();
-      navigateTab('builder');
-      notifyUndoable('Generated a tailored SAT + participatory agenda');
+  // ---------- Coach conversation (kept per workshop, outside undo history) ----------
+  useEffect(() => {
+    const id = window.setTimeout(() => saveCoachLog(coachLog), 300);
+    return () => window.clearTimeout(id);
+  }, [coachLog]);
+
+  const activeId = library.activeId;
+  const coachMessages = coachLog[activeId] ?? [];
+  const appendCoachMessage = useCallback(
+    (msg: CoachMessage) =>
+      setCoachLog((log) => ({ ...log, [activeId]: trimMessages([...(log[activeId] ?? []), msg]) })),
+    [activeId]
+  );
+  const updateCoachSuggestion = useCallback(
+    (messageId: string, suggestionId: string, status: CoachSuggestion['status']) =>
+      setCoachLog((log) => ({
+        ...log,
+        [activeId]: (log[activeId] ?? []).map((m) =>
+          m.id === messageId
+            ? { ...m, suggestions: m.suggestions?.map((sg) => (sg.id === suggestionId ? { ...sg, status } : sg)) }
+            : m
+        ),
+      })),
+    [activeId]
+  );
+  const clearCoach = useCallback(() => setCoachLog((log) => ({ ...log, [activeId]: [] })), [activeId]);
+  const applyCoachSuggestion = useCallback(
+    (sg: CoachSuggestion): boolean => {
+      const next = applySuggestion(ws, sg, SAT_TECHNIQUES);
+      if (!next) {
+        notify('That suggestion could not be applied', { tone: 'error' });
+        return false;
+      }
+      setWs(next, { checkpoint: true });
+      notifyUndoable(`Applied: ${describeSuggestion(sg, SAT_TECHNIQUES)}`);
+      return true;
     },
-    [setWs, resetRunner, navigateTab, notifyUndoable]
+    [ws, setWs, notify, notifyUndoable]
   );
 
-  const handleWizardApply = useCallback(
-    (config: WizardConfig, items: AgendaItem[], aiStarter?: AiStarterKitPayload | null) => {
-      setSelectedSituation(RISK_TO_SCRIPT[config.roomRisk] ?? 'groupthink');
-      const stamp = Date.now();
-
-      setWs(
-        (prev) => {
-          const next: WorkspaceSnapshot = {
-            ...prev,
-            pdfMeta: {
-              ...prev.pdfMeta,
-              org: config.org || prev.pdfMeta.org,
-              decisionRule: config.decisionRule,
-              bluf: aiStarter?.bluf ? String(aiStarter.bluf) : prev.pdfMeta.bluf,
-            },
-            agenda: {
-              title: config.topic || 'Tailored SAT Workshop',
-              startTime: config.startTime || '09:00',
-              question: config.focalQuestion || config.roughChallenge,
-              participants: groupLabel(config.groupSize),
-              items,
-            },
-            ach: { ...prev.ach, title: config.focalQuestion || prev.ach.title },
-            premortem: { ...prev.premortem, plan: config.topic || prev.premortem.plan },
-            pcff: { ...prev.pcff, proposal: config.topic || prev.pcff.proposal },
-          };
-
-          if (aiStarter) {
-            if (Array.isArray(aiStarter.assumptions) && aiStarter.assumptions.length > 0) {
-              next.kac = aiStarter.assumptions.map((a, i) => ({
-                id: `aik_${stamp}_${i}`,
-                text: String(a.text || ''),
-                status:
-                  a.status === 'solid' || a.status === 'caveated' || a.status === 'fragile'
-                    ? a.status
-                    : 'fragile',
-                opposite: String(a.opposite || ''),
-              }));
-            }
-            if (Array.isArray(aiStarter.hypotheses) && aiStarter.hypotheses.length >= 2) {
-              const hyps = aiStarter.hypotheses.slice(0, 5).map(String);
-              const evs =
-                Array.isArray(aiStarter.evidence) && aiStarter.evidence.length > 0
-                  ? aiStarter.evidence.map(String)
-                  : ['E1: Initial observation from pre-workshop brief'];
-              next.ach = {
-                title: config.focalQuestion || prev.ach.title,
-                hypotheses: hyps,
-                evidence: evs.map((ev, i) => ({
-                  id: `aie_${stamp}_${i}`,
-                  text: ev,
-                  excluded: false,
-                  ratings: hyps.map(() => '0'),
-                })),
-              };
-            }
-            if (Array.isArray(aiStarter.premortemCauses) && aiStarter.premortemCauses.length > 0) {
-              next.premortem = {
-                plan: config.topic || prev.premortem.plan,
-                items: aiStarter.premortemCauses.map((p, i) => ({
-                  id: `aip_${stamp}_${i}`,
-                  cause: String(p.cause || ''),
-                  votes: 1,
-                  fragility: p.fragility === 'catastrophic' ? 'catastrophic' : 'recoverable',
-                  fix: String(p.fix || ''),
-                  signpost: String(p.signpost || ''),
-                })),
-              };
-            }
-            if (aiStarter.bowtieEvent) {
-              next.bowtie = { ...prev.bowtie, event: String(aiStarter.bowtieEvent) };
-            }
-            if (Array.isArray(aiStarter.indicators) && aiStarter.indicators.length > 0) {
-              next.indicators = aiStarter.indicators.map((ind, i) => ({
-                id: `aii_${stamp}_${i}`,
-                signal: String(ind.signal || ''),
-                scenario: String(ind.scenario || 'Key Risk'),
-                status: 'watching',
-                owner: 'TBD',
-                cadence: String(ind.cadence || 'Monthly'),
-                triggerAction: String(ind.trigger || ''),
-              }));
-            }
-          }
-
-          if (config.hasOutsiders === 'no') {
-            const note = 'Invite 1–2 independent “outsiders” from another unit to disrupt groupthink';
-            if (!next.parkingLot.some((p) => p.text === note)) {
-              next.parkingLot = [
-                { id: `pl_out_${stamp}`, text: note, tag: 'Action Item', owner: 'Facilitator', done: false },
-                ...next.parkingLot,
-              ];
-            }
-          }
-          return next;
-        },
-        { checkpoint: true }
-      );
-      resetRunner();
-      notifyUndoable('Applied tailored workshop & synced live boards');
+  const handleStarterKit = useCallback(
+    (kit: AiStarterKitPayload) => {
+      setWs((prev) => applyStarterKit(prev, kit), { checkpoint: true });
+      notifyUndoable('Drafted starter content on the live boards');
     },
-    [setWs, resetRunner, notifyUndoable]
+    [setWs, notifyUndoable]
   );
 
   const exportJson = useCallback(() => {
@@ -753,7 +657,7 @@ export default function App() {
   );
 
   const anyModalOpen =
-    paletteOpen || wizardOpen || parkingOpen || managerOpen || shortcutsOpen || modalTechId !== null;
+    paletteOpen || coachDrawerOpen || parkingOpen || managerOpen || shortcutsOpen || modalTechId !== null;
 
   // ---------- Global keyboard shortcuts ----------
   useEffect(() => {
@@ -785,7 +689,7 @@ export default function App() {
         toggleProjection();
       } else if (e.key === 'Escape' && projectionMode) {
         exitProjection();
-      } else if (/^[1-6]$/.test(e.key)) {
+      } else if (/^[1-7]$/.test(e.key)) {
         navigateTab(TAB_ORDER[Number(e.key) - 1]);
       }
     };
@@ -796,7 +700,24 @@ export default function App() {
   // ---------- Command palette ----------
   const commands = useMemo<PaletteCommand[]>(() => {
     const list: PaletteCommand[] = [
-      { id: 'a-wizard', group: 'Actions', label: 'Open Guided Wizard', keywords: 'design tailor ai', run: () => setWizardOpen(true) },
+      {
+        id: 'a-coach',
+        group: 'Actions',
+        label: 'Ask the workshop coach',
+        keywords: 'ai help question chat',
+        run: () => (activeTab === 'setup' ? undefined : setCoachDrawerOpen(true)),
+      },
+      ...SETUP_STEPS.map((st) => ({
+        id: `s-${st.id}`,
+        group: 'Go to',
+        label: `Setup step ${st.number}: ${st.label}`,
+        hint: st.question,
+        keywords: 'guided setup wizard design',
+        run: () => {
+          setSetupStep(st.id);
+          navigateTab('setup');
+        },
+      })),
       { id: 'a-workshops', group: 'Actions', label: 'My workshops…', keywords: 'switch open manage library', run: () => setManagerOpen(true) },
       {
         id: 'a-new',
@@ -908,20 +829,6 @@ export default function App() {
   const openParkingCount = ws.parkingLot.filter((p) => !p.done).length;
   const agendaMinutes = totalAgendaMinutes(ws);
 
-  const initialWizardConfig: WizardConfig = {
-    topic: ws.agenda.title,
-    org: ws.pdfMeta.org,
-    roughChallenge:
-      'Partner adoption and compliance reporting have been uneven, and we need a clear 3-year strategic policy with strong risk controls.',
-    focalQuestion: ws.agenda.question,
-    goal: 'strategy',
-    roomRisk: 'groupthink',
-    hasOutsiders: 'yes',
-    groupSize: 'medium',
-    duration: 210,
-    startTime: ws.agenda.startTime || '09:00',
-    decisionRule: ws.pdfMeta.decisionRule,
-  };
 
   const navBadge = (id: TabId): string | null => {
     if (id === 'library') return String(SAT_TECHNIQUES.length);
@@ -1200,33 +1107,63 @@ export default function App() {
                 <ParkingSquare className="w-3.5 h-3.5 text-amber-700" />
                 <span className="font-mono tabular-nums">{openParkingCount}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setWizardOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                <span>
-                  <span className="hidden sm:inline">Guided </span>Wizard
-                </span>
-              </button>
+              {activeTab !== 'setup' ? (
+                <button
+                  type="button"
+                  onClick={() => setCoachDrawerOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg bg-[#3730A3] hover:bg-[#312E81] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+                >
+                  <MessageCircleQuestion className="w-3.5 h-3.5" />
+                  <span>
+                    Ask the coach
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => navigateTab('builder')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <CalendarClock className="w-3.5 h-3.5" />
+                  Open agenda editor
+                </button>
+              )}
             </div>
           </header>
         )}
 
         <main
           className={`flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 ${
-            projectionMode ? 'max-w-[1600px]' : 'max-w-6xl'
+            projectionMode ? 'max-w-[1600px]' : activeTab === 'setup' ? 'max-w-[1480px]' : 'max-w-6xl'
           }`}
         >
-          {activeTab === 'framework' && (
-            <WorkshopOsView
-              onNavigateTab={navigateTab}
+          {activeTab === 'setup' && (
+            <SetupStudio
+              ws={ws}
+              setWs={setWs}
+              step={setupStep}
+              onStepChange={setSetupStep}
+              coachMessages={coachMessages}
+              onCoachAppend={appendCoachMessage}
+              onCoachUpdateSuggestion={updateCoachSuggestion}
+              onCoachApply={applyCoachSuggestion}
+              onCoachClear={clearCoach}
               onOpenTech={setModalTechId}
-              onOpenWizard={() => setWizardOpen(true)}
-              onQuickGenerate={handleQuickGenerate}
+              onOpenEditor={() => navigateTab('builder')}
+              onLaunchRunner={() => {
+                setRunnerOpen(true);
+                setRunnerIdx(0);
+                navigateTab('builder');
+              }}
+              onOpenBoards={() => navigateTab('sandbox')}
+              onDownload={(kind) => downloadPdf(kind)}
+              onApplyStarterKit={handleStarterKit}
+              notify={(msg, tone) => notify(msg, { tone })}
+              notifyUndoable={notifyUndoable}
             />
           )}
+
+          {activeTab === 'framework' && <WorkshopOsView onNavigateTab={navigateTab} onOpenTech={setModalTechId} />}
 
           {activeTab === 'library' && (
             <LibraryView onOpenTech={setModalTechId} onAddToAgenda={addSatToAgenda} />
@@ -1342,20 +1279,6 @@ export default function App() {
         onLaunchBoard={launchBoard}
       />
 
-      <GuidedWizardModal
-        open={wizardOpen}
-        initialConfig={initialWizardConfig}
-        onClose={() => setWizardOpen(false)}
-        onApply={handleWizardApply}
-        onNavigateTab={navigateTab}
-        onLaunchBoard={launchBoard}
-        onLaunchRunner={() => {
-          setRunnerOpen(true);
-          setRunnerIdx(0);
-          navigateTab('builder');
-        }}
-        onDownloadPdf={() => downloadPdf('facilitator')}
-      />
 
       <ParkingLotDrawer
         open={parkingOpen}
@@ -1405,6 +1328,35 @@ export default function App() {
         onDelete={deleteWorkshop}
         onImportAsNew={importAsNewWorkshop}
       />
+
+      {coachDrawerOpen && activeTab !== 'setup' && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end no-print"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workshop coach"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setCoachDrawerOpen(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setCoachDrawerOpen(false);
+          }}
+        >
+          <div className="w-full sm:w-[420px] h-full shadow-2xl">
+            <CoachPanel
+              ws={ws}
+              step="general"
+              messages={coachMessages}
+              onAppend={appendCoachMessage}
+              onUpdateSuggestion={updateCoachSuggestion}
+              onApplySuggestion={applyCoachSuggestion}
+              onClear={clearCoach}
+              variant="drawer"
+              onClose={() => setCoachDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <CommandPalette open={paletteOpen} commands={commands} onClose={() => setPaletteOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />

@@ -1,7 +1,9 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileDown, PlusCircle, Presentation, X } from 'lucide-react';
 import { SAT_TO_BOARD } from '../data/referenceData';
+import { TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
+import { Alternatives, EffortMeter, ProsCons } from './TechniqueInsightBits';
 import type { BoardId } from '../types/workshop';
 import { zoneLabel } from '../utils/workshopLogic';
 
@@ -23,6 +25,12 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({
   onLaunchBoard,
 }) => {
   const tech = techId ? SAT_TECHNIQUES.find((t) => t.id === techId) ?? null : null;
+  const insight = tech ? TECHNIQUE_INSIGHTS[tech.id] : undefined;
+  const [tab, setTab] = useState<'when' | 'how' | 'pitfalls'>('when');
+
+  useEffect(() => {
+    setTab('when');
+  }, [techId]);
 
   useEffect(() => {
     if (!tech) return;
@@ -75,60 +83,120 @@ export const TechniqueModal: React.FC<TechniqueModalProps> = ({
           </button>
         </div>
 
+        {/* Tabs */}
+        <div className="px-6 pt-3 border-b border-slate-200 flex gap-1" role="tablist" aria-label="Technique guide sections">
+          {(
+            [
+              ['when', 'When to use it'],
+              ['how', 'How to run it'],
+              ['pitfalls', 'Pitfalls'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`px-3 py-2 text-xs font-semibold border-b-2 -mb-px cursor-pointer ${
+                tab === id ? 'border-[#3730A3] text-[#3730A3]' : 'border-transparent text-slate-500 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
         {/* Body */}
         <div className="p-6 overflow-y-auto custom-scroll space-y-6 text-sm">
-          <p className="text-slate-700 leading-relaxed">{tech.summary}</p>
-
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4 border-y border-slate-100 text-xs">
-            <div>
-              <dt className="font-semibold text-slate-500">Rumelt Strategy Kernel</dt>
-              <dd className="mt-0.5 font-semibold text-slate-900">{tech.rumelt}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-slate-500">Room Materials</dt>
-              <dd className="mt-0.5 font-medium text-slate-900">{tech.materials}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="font-semibold text-[#3730A3]">Remote / Hybrid Adaptation</dt>
-              <dd className="mt-0.5 text-slate-700 leading-relaxed">{tech.remoteTip}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="font-semibold text-slate-500">Cognitive Biases Mitigated</dt>
-              <dd className="mt-0.5 font-medium text-rose-700">{tech.biases.join(' · ')}</dd>
-            </div>
-          </dl>
-
-          <div>
-            <h4 className="font-display text-xs font-bold text-slate-900 mb-3">
-              Step-by-Step Facilitation Run-of-Show
-            </h4>
-            <ol className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-              {tech.steps.map((s, idx) => (
-                <li key={idx} className="p-4">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-bold text-slate-900">
-                      {idx + 1}. {s.title}
-                    </span>
-                    <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums shrink-0">
-                      {s.min} min
-                    </span>
+          {tab === 'when' && (
+            <>
+              <p className="text-slate-700 leading-relaxed">{tech.summary}</p>
+              {insight && (
+                <>
+                  <div className="rounded-lg bg-indigo-50/60 border border-indigo-100 p-3.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-[#3730A3]">Best for</p>
+                    <p className="mt-0.5 text-sm font-semibold text-slate-900">{insight.bestFor}</p>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">{s.prompt}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
+                  <ProsCons insight={insight} />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 mb-2">What it asks of you</h4>
+                      <EffortMeter insight={insight} />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 mb-2">Try instead</h4>
+                      <Alternatives insight={insight} onOpen={onSelectTech} />
+                    </div>
+                  </div>
+                </>
+              )}
+              <div className="pt-4 border-t border-slate-100 text-xs">
+                <p className="font-semibold text-slate-500">Cognitive biases it counters</p>
+                <p className="mt-0.5 font-medium text-rose-700">{tech.biases.join(' · ')}</p>
+              </div>
+            </>
+          )}
 
-          <div className="p-4 rounded-lg bg-amber-50/70 border border-amber-200">
-            <h4 className="text-xs font-bold text-amber-950 mb-1.5">
-              Common Workshop Pitfalls &amp; Fixes
-            </h4>
-            <ul className="space-y-1.5 text-xs text-amber-950 list-disc pl-4">
-              {tech.pitfalls.map((p, idx) => (
-                <li key={idx}>{p}</li>
-              ))}
-            </ul>
-          </div>
+          {tab === 'how' && (
+            <>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 pb-4 border-b border-slate-100 text-xs">
+                <div>
+                  <dt className="font-semibold text-slate-500">Strategy kernel (Rumelt)</dt>
+                  <dd className="mt-0.5 font-semibold text-slate-900">{tech.rumelt}</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold text-slate-500">Room materials</dt>
+                  <dd className="mt-0.5 font-medium text-slate-900">{tech.materials}</dd>
+                </div>
+                <div className="sm:col-span-2">
+                  <dt className="font-semibold text-[#3730A3]">Remote / hybrid adaptation</dt>
+                  <dd className="mt-0.5 text-slate-700 leading-relaxed">{tech.remoteTip}</dd>
+                </div>
+              </dl>
+              <div>
+                <h4 className="font-display text-xs font-bold text-slate-900 mb-3">Step-by-step run of show</h4>
+                <ol className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                  {tech.steps.map((st, idx) => (
+                    <li key={idx} className="p-4">
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-bold text-slate-900">
+                          {idx + 1}. {st.title}
+                        </span>
+                        <span className="font-mono text-xs font-semibold text-slate-600 tabular-nums shrink-0">
+                          {st.min} min
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 leading-relaxed">{st.prompt}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </>
+          )}
+
+          {tab === 'pitfalls' && (
+            <div className="space-y-4">
+              <div className="p-4 rounded-lg bg-amber-50/70 border border-amber-200">
+                <h4 className="text-xs font-bold text-amber-950 mb-1.5">Common pitfalls &amp; fixes</h4>
+                <ul className="space-y-1.5 text-xs text-amber-950 list-disc pl-4">
+                  {tech.pitfalls.map((p, idx) => (
+                    <li key={idx}>{p}</li>
+                  ))}
+                </ul>
+              </div>
+              {insight && (
+                <div className="p-4 rounded-lg bg-rose-50/50 border border-rose-200">
+                  <h4 className="text-xs font-bold text-rose-900 mb-1.5">Do not use it when</h4>
+                  <ul className="space-y-1.5 text-xs text-slate-800 list-disc pl-4">
+                    {insight.avoidWhen.map((a) => (
+                      <li key={a}>{a}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer */}

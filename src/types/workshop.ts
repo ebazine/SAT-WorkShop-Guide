@@ -1,4 +1,11 @@
-export type TabId = 'framework' | 'library' | 'builder' | 'scripts' | 'sandbox' | 'pdfstudio';
+export type TabId =
+  | 'setup'
+  | 'framework'
+  | 'library'
+  | 'builder'
+  | 'scripts'
+  | 'sandbox'
+  | 'pdfstudio';
 
 export type BoardId =
   | 'ach'
@@ -288,6 +295,83 @@ export interface WorkspaceSnapshot {
   indicators: IndicatorItem[];
   retro: RetroState;
   parkingLot: ParkingLotItem[];
+  brief: WorkshopBrief;
+}
+
+/** The six steps of the guided setup. */
+export type SetupStepId = 'purpose' | 'people' | 'outcomes' | 'methods' | 'agenda' | 'ready';
+
+/** What must exist when the workshop ends. */
+export type OutcomeId =
+  | 'decision'
+  | 'options'
+  | 'diagnosis'
+  | 'tested-plan'
+  | 'scenarios'
+  | 'action-plan'
+  | 'alignment';
+
+export type WorkshopFormat = 'in-person' | 'hybrid' | 'remote';
+
+export interface CoachSuggestion {
+  id: string;
+  field:
+    | 'title'
+    | 'focalQuestion'
+    | 'context'
+    | 'goal'
+    | 'participants'
+    | 'sponsor'
+    | 'decisionRule'
+    | 'successLooksLike'
+    | 'outcome'
+    | 'roomRisk'
+    | 'addTechnique'
+    | 'removeTechnique';
+  value: string;
+  why: string;
+  status: 'open' | 'applied' | 'dismissed';
+}
+
+export interface CoachMessage {
+  id: string;
+  role: 'coach' | 'user';
+  text: string;
+  step: SetupStepId | 'general';
+  /** Tappable answers the coach offers. */
+  quickReplies?: string[];
+  /** Short teaching note: why the coach is asking. */
+  insight?: string;
+  suggestions?: CoachSuggestion[];
+  /** True when the reply came from the built-in question guide rather than the AI. */
+  offline?: boolean;
+}
+
+/** Answers collected by the guided setup (title, question etc. live on the agenda itself). */
+export interface WorkshopBrief {
+  context: string;
+  goal: WizardGoal | null;
+  groupSize: WizardGroupSize;
+  format: WorkshopFormat;
+  roomRisks: WizardRoomRisk[];
+  hasOutsiders: boolean | null;
+  sponsor: string;
+  outcomes: OutcomeId[];
+  successLooksLike: string;
+  /** Technique ids chosen in the Methods step. */
+  shortlist: string[];
+  durationMin: number;
+}
+
+/** Starter content for the live boards produced by the AI kit generator. */
+export interface AiStarterKitPayload {
+  assumptions?: Array<{ text: string; status: string; opposite: string }>;
+  hypotheses?: string[];
+  evidence?: string[];
+  premortemCauses?: Array<{ cause: string; fragility: string; fix: string; signpost: string }>;
+  bowtieEvent?: string;
+  indicators?: Array<{ signal: string; scenario: string; cadence: string; trigger: string }>;
+  bluf?: string;
 }
 
 export interface SavedWorkshop {

@@ -26,12 +26,13 @@ const SHORTCUTS: Array<{ group: string; items: Array<[string, string]> }> = [
   {
     group: 'Navigate',
     items: [
-      ['1', 'Workshop OS'],
-      ['2', 'Technique Library'],
-      ['3', 'Agenda & Runner'],
-      ['4', 'Groan Zone'],
-      ['5', 'Live Boards'],
-      ['6', 'PDF Studio'],
+      ['1', 'Guided setup'],
+      ['2', 'How it works'],
+      ['3', 'Technique library'],
+      ['4', 'Agenda & runner'],
+      ['5', 'Live boards'],
+      ['6', 'Difficult moments'],
+      ['7', 'Reports & PDFs'],
     ],
   },
 ];
