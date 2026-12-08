@@ -4,7 +4,12 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+// The build may write to a custom --outDir (the static build uses dist-static).
+const outDirArg = process.argv.indexOf('--outDir');
+const outDirFor = (): string => (outDirArg > -1 && process.argv[outDirArg + 1]) || 'dist';
+
 export default defineConfig(() => {
+  // `vite build --mode static` produces a server-less build (GitHub Pages): see .env.static.
   return {
     plugins: [
       react(),
@@ -19,7 +24,7 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
+          const distDir = path.resolve(__dirname, outDirFor());
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {

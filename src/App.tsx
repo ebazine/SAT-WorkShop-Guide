@@ -83,6 +83,8 @@ import {
   totalAgendaMinutes,
   upsertActive,
 } from './utils/workspaceStore';
+import { AiKeyControl } from './components/AiKeyDialog';
+import { STATIC_HOSTING } from './ai/staticApi';
 
 type IconType = React.ComponentType<{ className?: string }>;
 
@@ -1063,6 +1065,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {STATIC_HOSTING && <AiKeyControl />}
               <span
                 className={`hidden md:inline-flex items-center gap-1 text-[11px] font-medium mr-1 ${
                   saveState === 'error' ? 'text-rose-600' : 'text-slate-400'
