@@ -20,6 +20,13 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  button:focus-visible,
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid #3730A3;
+    outline-offset: 2px;
+  }
 }
 
 .custom-scroll::-webkit-scrollbar {

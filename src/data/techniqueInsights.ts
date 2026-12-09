@@ -892,6 +892,342 @@ export const TECHNIQUE_INSIGHTS: Record<string, TechniqueInsight> = {
       { id: 'self-critique', when: 'one team can audit its own view' },
     ],
   },
+  'dt-hmw-crazy8s': {
+    bestFor: 'Breaking verbal ruts by turning user pain points into visual, unexpected solution variations fast.',
+    strengths: [
+      'Visual sketching levels the room beyond articulate speakers',
+      'Eight-minute clock forces teams past their first obvious idea',
+      'Silent gallery dot-voting creates an instant heat map without debate',
+    ],
+    limitations: [
+      'Some analytical participants resist sketching at first',
+      'Produces rough concepts that still require validation',
+      'Needs well-framed HMW prompts or sketches drift off-target',
+    ],
+    avoidWhen: [
+      'You have not diagnosed the underlying problem yet',
+      'The decision is binary or strictly policy/compliance driven',
+    ],
+    prep: 1,
+    skill: 1,
+    energy: 3,
+    alternatives: [
+      { id: 'cluster-brainstorming', when: 'the group prefers words over visual sketches' },
+      { id: 'gs-hownowwow', when: 'you already have ideas and need to filter them' },
+    ],
+  },
+  'dt-empathy-journey': {
+    bestFor: 'Building shared ground truth around how customers, citizens, or staff actually experience a workflow end to end.',
+    strengths: [
+      'Unites siloed departments around one chronological reality',
+      'Surfaces emotional drop-offs and backstage handoff failures',
+      'Exposes where the team is guessing versus knowing',
+    ],
+    limitations: [
+      'Turns into fiction if no real user quotes or metrics are brought in',
+      'Can bog down in minor edge cases if scope is not bounded',
+      'Needs a follow-up exercise to test assumptions or prioritize fixes',
+    ],
+    avoidWhen: [
+      'The focal challenge has no clear end-user or human workflow',
+      'You have less than 40 minutes on the clock',
+    ],
+    prep: 2,
+    skill: 2,
+    energy: 2,
+    alternatives: [
+      { id: 'hyb-journey-kac', when: 'you also need to stress-test fragile assumptions immediately' },
+      { id: 'chronologies', when: 'you are reconstructing a historical incident rather than a user journey' },
+    ],
+  },
+  'dt-assumption-experiment': {
+    bestFor: 'Converting risky product, policy, or strategy bets into cheap, falsifiable 1–2 week tests before committing budget.',
+    strengths: [
+      'Balances Desirability, Viability, and Feasibility instead of tech-only thinking',
+      'Makes leap-of-faith beliefs visually undeniable on a 2×2',
+      'Ends with concrete owners, metrics, and kill/pivot thresholds',
+    ],
+    limitations: [
+      'Teams often design mini-launches instead of cheap experiments',
+      'Requires discipline to define pass/fail numbers upfront',
+      'Can feel redundant if KAC was already run without narrowing options',
+    ],
+    avoidWhen: [
+      'No concrete proposal, concept, or initiative exists yet',
+      'The decision cannot be tested incrementally before launch',
+    ],
+    prep: 2,
+    skill: 2,
+    energy: 2,
+    alternatives: [
+      { id: 'kac', when: 'you are auditing analytical intelligence assumptions rather than product bets' },
+      { id: 'premortem', when: 'you want to uncover failure scenarios rather than run field tests' },
+    ],
+  },
+  'ls-15pct': {
+    bestFor: 'Ending a workshop with immediate personal momentum instead of a list of escalations waiting on senior approval.',
+    strengths: [
+      'Works at any group size from 4 to 100+ with almost zero prep',
+      'Shifts energy immediately from complaining to personal agency',
+      'Peer coaching in trios sharpens vague intentions into Monday-morning moves',
+    ],
+    limitations: [
+      'Does not solve systemic policy or capital allocation bottlenecks',
+      'Commitments can stay trivial if coaches do not push gently',
+      'Requires a 14-day follow-up buddy check to prevent fade-out',
+    ],
+    avoidWhen: [
+      'The room needs one unified group decision rather than distributed actions',
+      'Participants genuinely lack discretion until a central policy is settled',
+    ],
+    prep: 1,
+    skill: 1,
+    energy: 3,
+    alternatives: [
+      { id: 'hyb-triz-15pct', when: 'you first need to clear away counterproductive habits' },
+      { id: 'sys-impact-effort', when: 'you need a shared team roadmap rather than individual moves' },
+    ],
+  },
+  'ls-w3': {
+    bestFor: 'Running a disciplined, blame-free debrief after a major project, incident, or complex diagnostic session.',
+    strengths: [
+      'Prevents premature prescriptions by separating facts from interpretations',
+      'Scales effortlessly to large rooms via 1-2-4-All pacing',
+      'Simple 3-question ladder that teams reuse without a facilitator',
+    ],
+    limitations: [
+      'Participants constantly try to smuggle conclusions into the “What?” stage',
+      'Can feel repetitive if the underlying data is already undisputed',
+      'Needs strong timekeeping so “Now What?” is not squeezed out',
+    ],
+    avoidWhen: [
+      'You need deep multi-hypothesis forensic testing (use ACH instead)',
+      'The room has not yet had a shared experience or dataset to debrief',
+    ],
+    prep: 1,
+    skill: 1,
+    energy: 2,
+    alternatives: [
+      { id: 'self-critique', when: 'you are auditing an analytical draft for bias and weak sources' },
+      { id: 'chronologies', when: 'the exact timeline of events is still disputed' },
+    ],
+  },
+  'sys-iceberg-loops': {
+    bestFor: 'Diagnosing chronic, recurring organizational problems where quick fixes keep snapping back to the old pattern.',
+    strengths: [
+      'Moves blame off individuals and onto incentives, rules, and feedback loops',
+      'Reveals high-leverage structural interventions instead of symptom firefighting',
+      'Surfaces unspoken mental models that silently defend the status quo',
+    ],
+    limitations: [
+      'Causal loop diagrams can grow tangled if not capped at 4–6 nodes',
+      'Abstract systems language can lose practical operators if not grounded in concrete examples',
+      'Requires an experienced facilitator to keep loops tight and legible',
+    ],
+    avoidWhen: [
+      'The issue is a one-off tactical hiccup with an obvious fix',
+      'You have fewer than 45 minutes and need quick prioritization',
+    ],
+    prep: 2,
+    skill: 3,
+    energy: 2,
+    alternatives: [
+      { id: 'cross-impact', when: 'you want a quantitative matrix of how external drivers interact' },
+      { id: 'ls-triz', when: 'you want a faster, playful way to surface self-sabotaging structures' },
+    ],
+  },
+  'gs-sailboat': {
+    bestFor: 'Getting a mixed-background room rapidly aligned on goals, momentum, internal drag, and upcoming risks in plain language.',
+    strengths: [
+      'Visual metaphor lowers defensiveness and invites candid risk-naming',
+      'Captures past/present drag and future hazards on one single canvas',
+      'Very fast to explain and energizing as an opener or mid-quarter reset',
+    ],
+    limitations: [
+      'Stays high-level unless paired with a rigorous diagnostic or barrier exercise',
+      'Metaphor can feel light to skeptical executive audiences if not grounded in specifics',
+      'Produces lists rather than sequenced decisions on its own',
+    ],
+    avoidWhen: [
+      'The room already knows its risks and needs deep forensic analysis',
+      'Stakeholders strongly prefer formal analytical matrices over visual metaphors',
+    ],
+    prep: 1,
+    skill: 1,
+    energy: 3,
+    alternatives: [
+      { id: 'hyb-sailboat-bowtie', when: 'you want to engineer real risk barriers around the top hazard' },
+      { id: 'force-field', when: 'you need weighted scoring of driving vs. restraining forces' },
+    ],
+  },
+  'sys-impact-effort': {
+    bestFor: 'Turning a crowded wall of workshop ideas into a realistic, capacity-capped 30/90-day execution portfolio.',
+    strengths: [
+      'Relative anchoring prevents every idea from claiming “high impact, low effort”',
+      'Strict Now / Next / Later caps force honest trade-offs and Not-Doing lists',
+      'Clean visual artifact that leadership can act on immediately after the session',
+    ],
+    limitations: [
+      'Impact and effort estimates are subjective unless sanity-checked by builders',
+      'Can favor safe quick wins over transformative bets if used alone',
+      'Breaks down if option cards are at wildly different levels of granularity',
+    ],
+    avoidWhen: [
+      'Options have not been stress-tested or clearly defined yet',
+      'You are trying to spark breakthrough novelty rather than trim scope',
+    ],
+    prep: 1,
+    skill: 1,
+    energy: 2,
+    alternatives: [
+      { id: 'gs-hownowwow', when: 'you want to protect original “Wow” breakthroughs alongside quick wins' },
+      { id: 'ldj', when: 'you want an end-to-end 45-minute problem-to-roadmap sprint' },
+    ],
+  },
+  'hyb-triz-15pct': {
+    bestFor: 'Breaking organizational paralysis by exposing self-sabotaging habits safely and converting them into immediate personal moves.',
+    strengths: [
+      'Pairs TRIZ’s liberating candor with 15% Solutions’ immediate accountability',
+      'Prevents cynicism by refusing to stop at naming what is broken',
+      'Works brilliantly across hierarchical teams from 6 to 40 people',
+    ],
+    limitations: [
+      'Needs disciplined pacing so TRIZ laughter does not eat up the 15% coaching phase',
+      'Addresses local behaviors more directly than major capital reallocations',
+      'Requires psychological safety so Phase 2 stays honest without blaming absent teams',
+    ],
+    avoidWhen: [
+      'The problem is purely external market forecasting rather than internal habits',
+      'Participants are already aligned on what to stop and just need technical risk mapping',
+    ],
+    prep: 1,
+    skill: 2,
+    energy: 3,
+    alternatives: [
+      { id: 'ls-triz', when: 'you only have 25 minutes to surface sacred cows' },
+      { id: 'sys-iceberg-loops', when: 'you need deep structural and feedback-loop root-cause modeling' },
+    ],
+  },
+  'hyb-journey-kac': {
+    bestFor: 'Product, service, or transformation teams that need both human empathy and analytical rigor about unverified beliefs.',
+    strengths: [
+      'Anchors abstract KAC assumptions to specific, visible customer drop-off moments',
+      'Stops Design Thinking teams from treating journey guesses as proven truth',
+      'Directly outputs prioritized research questions and fragile-belief flips',
+    ],
+    limitations: [
+      'Dense 55-minute run requires firm timeboxing between Journey and KAC phases',
+      'Can overwhelm teams if more than 10 assumptions are pulled into KAC at once',
+      'Needs at least a few frontline voices or real support tickets in the room',
+    ],
+    avoidWhen: [
+      'There is no human customer, citizen, or employee journey involved',
+      'You only have 30 minutes (run standalone KAC or Journey instead)',
+    ],
+    prep: 2,
+    skill: 2,
+    energy: 2,
+    alternatives: [
+      { id: 'dt-empathy-journey', when: 'you only need shared journey alignment before ideation' },
+      { id: 'kac', when: 'the assumptions are macro-strategic rather than user-experience driven' },
+    ],
+  },
+  'hyb-sailboat-bowtie': {
+    bestFor: 'Moving a mixed operational and leadership group seamlessly from accessible visual risk-scanning to engineered risk barriers.',
+    strengths: [
+      'Uses Sailboat’s plain language to invite everyone in, then applies Bowtie rigor where it counts',
+      'Focuses energy on the single hull-breaching hazard rather than shallow checklists',
+      'Produces explicit preventive controls, recovery playbooks, and gap owners',
+    ],
+    limitations: [
+      'Only goes deep on 1–2 top hazards in a single 50-minute block',
+      'Requires firm facilitation to convert vague “be careful” notes into real barriers',
+      'Visual transition from metaphor to formal Bowtie needs clear framing',
+    ],
+    avoidWhen: [
+      'The hazard is already well-defined and you can jump straight into standalone Bowtie',
+      'You are diagnosing a past failure rather than safeguarding a future plan',
+    ],
+    prep: 2,
+    skill: 2,
+    energy: 3,
+    alternatives: [
+      { id: 'bowtie', when: 'the central risk event is already agreed upon' },
+      { id: 'hyb-hmw-premortem', when: 'you want creative plan redesigns rather than barrier controls' },
+    ],
+  },
+  'hyb-worldcafe-ach': {
+    bestFor: 'Large cross-functional groups (10–36 people) that need to test competing explanations without silo dominance or groupthink.',
+    strengths: [
+      'Solves ACH’s biggest weakness—getting rich cross-silo disconfirming evidence from large rooms',
+      'Rotating café rounds cross-pollinate frontline and analytical facts before scoring',
+      'Live ACH scoring in plenary creates transparent, auditable convergence',
+    ],
+    limitations: [
+      'Requires 70 minutes and careful table-host orchestration',
+      'Café tables can drift into storytelling unless prompted for disconfirming evidence',
+      'Scoring in plenary must stay capped at 6–8 diagnostic rows to hold energy',
+    ],
+    avoidWhen: [
+      'You have fewer than 8 people (run standalone ACH directly)',
+      'You do not have distinct competing explanations to evaluate',
+    ],
+    prep: 3,
+    skill: 3,
+    energy: 3,
+    alternatives: [
+      { id: 'ach', when: 'the group is small (4–10) and evidence is already on the table' },
+      { id: 'world-cafe', when: 'you are exploring broad themes rather than falsifying rival hypotheses' },
+    ],
+  },
+  'hyb-hmw-premortem': {
+    bestFor: 'Stress-testing an ambitious strategy or launch plan and immediately redesigning its weaknesses into strengths.',
+    strengths: [
+      'Transforms Premortem’s critical energy into constructive Design Thinking invention',
+      'Prevents “risk theater” by demanding structural plan patches and early signposts',
+      'Keeps plan sponsors engaged instead of defensive',
+    ],
+    limitations: [
+      'Needs 50 minutes so redesign sub-teams have time beyond listing failures',
+      'Sub-teams can default to generic “more comms/training” unless pushed to redesign',
+      'Works best when a concrete draft plan already exists',
+    ],
+    avoidWhen: [
+      'You do not have a draft plan or initiative yet',
+      'You only need a 20-minute quick risk check before a minor release',
+    ],
+    prep: 1,
+    skill: 2,
+    energy: 3,
+    alternatives: [
+      { id: 'premortem', when: 'you have less time and only need a prioritized risk & signpost list' },
+      { id: 'dt-assumption-experiment', when: 'you want to test market demand before redesigning execution' },
+    ],
+  },
+  'hyb-fishbowl-gradients': {
+    bestFor: 'Politically tense or multi-stakeholder rooms where silent reservations would otherwise sabotage execution after the meeting.',
+    strengths: [
+      'Fishbowl makes competing stakeholder realities heard before anyone votes',
+      'Simultaneous 1–5 Gradients voting exposes hidden 4s and 5s honestly',
+      'Closes with targeted proposal edits and 48-hour 15% commitments',
+    ],
+    limitations: [
+      'Demands calm, neutral facilitation to keep the inner circle respectful',
+      'Requires an explicit decision rule declared before the poll',
+      'Needs at least 10 participants for the Fishbowl dynamic to shine',
+    ],
+    avoidWhen: [
+      'The decision is already non-negotiable (polling creates cynicism)',
+      'The group is tiny (4–6 people can use PCFF + Gradients directly)',
+    ],
+    prep: 2,
+    skill: 3,
+    energy: 2,
+    alternatives: [
+      { id: 'kaner-gradients', when: 'the discussion already happened and you just need a 15-minute alignment check' },
+      { id: 'adversarial-collab', when: 'two technical camps are deadlocked over facts rather than stakeholder buy-in' },
+    ],
+  },
 };
 
 export function getInsight(techId: string): TechniqueInsight | undefined {

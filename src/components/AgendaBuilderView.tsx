@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   ChevronRight,
+  ClipboardCheck,
   Copy,
   CopyPlus,
   Download,
@@ -18,8 +20,14 @@ import {
   Trash2,
 } from 'lucide-react';
 import { BLUEPRINTS, SAT_TO_BOARD } from '../data/referenceData';
+import { TECHNIQUE_GUIDES } from '../data/techniqueGuides';
 import { SAT_TECHNIQUES } from '../data/techniques';
 import type { AgendaItem, AgendaZoneId, BoardId, DiamondZoneId, WorkshopAgenda } from '../types/workshop';
+import {
+  buildPrepChecklist,
+  computeHandoffCue,
+  formatPackingListMarkdown,
+} from '../utils/facilitatorTools';
 import {
   addMinutesToClock,
   analyzeAgenda,
@@ -40,6 +48,7 @@ interface AgendaCritique {
 }
 
 interface AgendaBuilderViewProps {
+  workshopId: string;
   agenda: WorkshopAgenda;
   workshopDate: string;
   runnerOpen: boolean;
@@ -53,10 +62,11 @@ interface AgendaBuilderViewProps {
   onToggleRunner: () => void;
   onSetRunnerIdx: (idx: number) => void;
   onToggleRunnerStep: (key: string) => void;
-  onStartModuleTimer: (minutes: number) => void;
+  onStartModuleTimer: (minutes: number, label?: string, isBreak?: boolean) => void;
   onLaunchBoard: (boardId: BoardId) => void;
   onDownloadFacilitatorPdf: () => void;
   onCopyMarkdown: () => void;
+  onCopyPackingList: (markdown: string) => void;
   onExportJson: () => void;
   onImportJson: (file: File) => void;
 }
@@ -93,7 +103,19 @@ function clockToMinutes(hhmm: string): number {
   return (Number.isFinite(h) ? h : 9) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
+function readPrepChecks(workshopId: string): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(`sat_prep_v1_${workshopId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
+  workshopId,
   agenda,
   workshopDate,
   runnerOpen,
@@ -111,11 +133,14 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
   onLaunchBoard,
   onDownloadFacilitatorPdf,
   onCopyMarkdown,
+  onCopyPackingList,
   onExportJson,
   onImportJson,
 }) => {
   const [selectedTechId, setSelectedTechId] = useState(SAT_TECHNIQUES[0].id);
-  const [preflight, setPreflight] = useState<Record<string, boolean>>({});
+  const [preflight, setPreflight] = useState<Record<string, boolean>>(() =>
+    readPrepChecks(workshopId)
+  );
   const [critique, setCritique] = useState<AgendaCritique | null>(null);
   const [critiqueLoading, setCritiqueLoading] = useState(false);
   const [critiqueError, setCritiqueError] = useState<string | null>(null);
@@ -125,7 +150,28 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const nowMinutes = useNowMinutes();
 
+  useEffect(() => {
+    setPreflight(readPrepChecks(workshopId));
+  }, [workshopId]);
+
+  const togglePrepCheck = (key: string, checked: boolean) => {
+    setPreflight((prev) => {
+      const next = { ...prev, [key]: checked };
+      try {
+        window.localStorage.setItem(`sat_prep_v1_${workshopId}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
   const diag = useMemo(() => analyzeAgenda(agenda), [agenda]);
+  const prepList = useMemo(() => buildPrepChecklist(agenda, SAT_TECHNIQUES), [agenda]);
+  const totalPrepCount = prepList.core.length + prepList.materials.length;
+  const donePrepCount =
+    prepList.core.filter((c) => Boolean(preflight[c.id])).length +
+    prepList.materials.filter((m) => Boolean(preflight[m.id])).length;
 
   const safeRunnerIdx = Math.max(0, Math.min(runnerIdx, Math.max(0, agenda.items.length - 1)));
   const activeItem = agenda.items[safeRunnerIdx];
@@ -134,6 +180,10 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
     ? SAT_TECHNIQUES.find((t) => t.id === activeItem.techId) ?? null
     : null;
   const activeBoard = activeItem?.techId ? SAT_TO_BOARD[activeItem.techId] : undefined;
+  const activeHandoff = useMemo(
+    () => computeHandoffCue(agenda, safeRunnerIdx, TECHNIQUE_GUIDES),
+    [agenda, safeRunnerIdx]
+  );
 
   const activeOffsetMin = useMemo(() => {
     return agenda.items.slice(0, safeRunnerIdx).reduce((sum, it) => sum + it.duration, 0);
@@ -342,13 +392,45 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-lg border border-slate-700 bg-slate-800/80 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDuration(safeRunnerIdx, activeItem.duration - 5)}
+                  disabled={activeItem.duration <= 5}
+                  aria-label="Trim 5 minutes from active module"
+                  title="Shorten active module by 5 min"
+                  className="px-2 py-1.5 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold disabled:opacity-35 cursor-pointer"
+                >
+                  −5m
+                </button>
+                <span className="px-2 py-1.5 font-mono text-[11px] font-semibold text-amber-300 border-x border-slate-700 tabular-nums">
+                  {activeItem.duration}m
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDuration(safeRunnerIdx, activeItem.duration + 5)}
+                  aria-label="Add 5 minutes to active module"
+                  title="Extend active module by 5 min"
+                  className="px-2 py-1.5 hover:bg-slate-700 text-slate-200 font-mono text-xs font-semibold cursor-pointer"
+                >
+                  +5m
+                </button>
+              </div>
               <button
                 type="button"
-                onClick={() => onStartModuleTimer(activeItem.duration)}
+                onClick={() =>
+                  onStartModuleTimer(
+                    activeItem.duration,
+                    activeItem.title,
+                    activeItem.type === 'break'
+                  )
+                }
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4338CA] hover:bg-[#3730A3] text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Timer className="w-3.5 h-3.5" />
-                Start {activeItem.duration}m Timer
+                {activeItem.type === 'break'
+                  ? `Start ${activeItem.duration}m Break`
+                  : `Start ${activeItem.duration}m Timer`}
               </button>
               {activeBoard && (
                 <button
@@ -409,13 +491,27 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                   </p>
                 </div>
               )}
+              {activeHandoff && (
+                <div className="mt-2 p-3 rounded-lg bg-indigo-950/70 border border-indigo-400/25 space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-indigo-300">
+                    <span className="inline-flex items-center gap-1">
+                      <ArrowRight className="w-3 h-3" />
+                      Artifact handoff cue
+                    </span>
+                    {activeHandoff.nextIsRecommended && (
+                      <span className="text-emerald-300">Recommended pair</span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">{activeHandoff.handoffNote}</p>
+                </div>
+              )}
               {nextItem && (
                 <button
                   type="button"
                   onClick={() => onSetRunnerIdx(safeRunnerIdx + 1)}
                   className="mt-2 w-full text-left p-3 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700/70 cursor-pointer group"
                 >
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                     Up next ·{' '}
                     {addMinutesToClock(agenda.startTime, activeOffsetMin + activeItem.duration)}
                   </span>
@@ -496,7 +592,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
             Replaces the current agenda — you can undo
           </span>
         </summary>
-        <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-2.5">
+        <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
           {BLUEPRINTS.map((bp) => (
             <button
               key={bp.id}
@@ -698,11 +794,11 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                       const pos = e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
                       if (dropTarget?.idx !== idx || dropTarget.pos !== pos) setDropTarget({ idx, pos });
                     }}
-                    className={`print-break relative border-l-4 ${style.edge} p-4 pl-3 flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
+                    className={`print-break relative p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4 transition-colors ${
                       flashUid === item.uid
                         ? 'bg-amber-50'
                         : isActiveRunner
-                        ? 'bg-indigo-50/60'
+                        ? 'bg-indigo-50/70'
                         : isBreak
                         ? 'bg-slate-50/70'
                         : 'bg-white'
@@ -733,8 +829,11 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                       </span>
 
                       <div className="w-16 shrink-0 pt-0.5 font-mono tabular-nums">
-                        <div className="text-xs font-bold text-slate-900">{startClock}</div>
-                        <div className="text-[11px] text-slate-500">{endClock}</div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                          <span className={`w-2 h-2 rounded-xs shrink-0 ${style.dot}`} aria-hidden="true" />
+                          <span>{startClock}</span>
+                        </div>
+                        <div className="pl-3.5 text-[11px] text-slate-500">{endClock}</div>
                       </div>
 
                       <div className="flex-1 min-w-0 space-y-1">
@@ -746,7 +845,7 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                             id={`zone-${item.uid}`}
                             value={item.zone}
                             onChange={(e) => patchItem(idx, { zone: e.target.value as AgendaZoneId })}
-                            className={`appearance-none rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3730A3] ${style.chip}`}
+                            className={`appearance-none rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset border-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#3730A3] ${style.chip}`}
                           >
                             {ALL_ZONES.map((z) => (
                               <option key={z} value={z}>
@@ -755,7 +854,10 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
                             ))}
                           </select>
                           {isActiveRunner && (
-                            <span className="font-semibold text-[#3730A3]">● Live in runner</span>
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#3730A3]">
+                              <PlayCircle className="w-3 h-3" />
+                              Active in runner
+                            </span>
                           )}
                         </div>
                         <input
@@ -1014,34 +1116,74 @@ export const AgendaBuilderView: React.FC<AgendaBuilderViewProps> = ({
               )}
             </div>
 
-            {/* Pre-Flight Checklist */}
-            <div className="pt-4 border-t border-slate-100">
-              <div className="flex items-center justify-between mb-2.5">
-                <p className="text-xs font-bold text-slate-900">Pre-Flight Checklist</p>
-                <span className="text-[11px] font-mono text-slate-500 tabular-nums">
-                  {Object.values(preflight).filter(Boolean).length}/4
-                </span>
+            {/* Room & Materials Prep Checklist (persisted per workshop) */}
+            <div className="pt-4 border-t border-slate-100 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <ClipboardCheck className="w-3.5 h-3.5 text-[#3730A3]" />
+                  <p className="text-xs font-bold text-slate-900">Room &amp; Materials Prep</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+                    {donePrepCount}/{totalPrepCount}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onCopyPackingList(formatPackingListMarkdown(agenda, SAT_TECHNIQUES, preflight))
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer no-print"
+                    title="Copy full prep & materials checklist"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy
+                  </button>
+                </div>
               </div>
+
               <div className="space-y-2 text-xs text-slate-700">
-                {[
-                  ['q', 'Focal question written and visible at top of wall'],
-                  ['out', '1–2 independent “outsiders” invited to disrupt groupthink'],
-                  ['mat', 'Index cards, thick dark markers (6-ft legibility), sticky dots'],
-                  ['rule', 'Decision rule agreed with sponsor beforehand'],
-                ].map(([k, label]) => (
-                  <label key={k} className="flex items-start gap-2 cursor-pointer">
+                {prepList.core.map((task) => (
+                  <label key={task.id} className="flex items-start gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={Boolean(preflight[k])}
-                      onChange={(e) => setPreflight((p) => ({ ...p, [k]: e.target.checked }))}
+                      checked={Boolean(preflight[task.id])}
+                      onChange={(e) => togglePrepCheck(task.id, e.target.checked)}
                       className="mt-0.5 rounded border-slate-300 text-[#3730A3]"
                     />
-                    <span className={preflight[k] ? 'line-through text-slate-400' : ''}>
-                      {label}
+                    <span className={preflight[task.id] ? 'line-through text-slate-400' : ''}>
+                      {task.label}
                     </span>
                   </label>
                 ))}
               </div>
+
+              {prepList.materials.length > 0 && (
+                <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                  <p className="text-[11px] font-semibold text-slate-500">
+                    Supplies from your agenda ({prepList.materials.length})
+                  </p>
+                  <div className="space-y-2 text-xs text-slate-700 max-h-48 overflow-y-auto custom-scroll pr-1">
+                    {prepList.materials.map((mat) => (
+                      <label key={mat.id} className="flex items-start gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(preflight[mat.id])}
+                          onChange={(e) => togglePrepCheck(mat.id, e.target.checked)}
+                          className="mt-0.5 rounded border-slate-300 text-[#3730A3]"
+                        />
+                        <span className="min-w-0 leading-snug">
+                          <span className={preflight[mat.id] ? 'line-through text-slate-400' : 'text-slate-800'}>
+                            {mat.label}
+                          </span>
+                          <span className="block text-[10px] text-slate-400 truncate">
+                            {mat.usedBy.join(' · ')}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </aside>

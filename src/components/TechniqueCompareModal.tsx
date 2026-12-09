@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Plus, X } from 'lucide-react';
+import { TECHNIQUE_GUIDES } from '../data/techniqueGuides';
 import { EFFORT_LABELS, TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
 import { zoneLabel } from '../utils/workshopLogic';
@@ -90,6 +91,32 @@ export const TechniqueCompareModal: React.FC<TechniqueCompareModalProps> = ({
           {TECHNIQUE_INSIGHTS[id]?.avoidWhen.map((s) => <li key={s}>{s}</li>)}
         </ul>
       ),
+    },
+    {
+      label: 'Sequence role',
+      render: (id) => {
+        const g = TECHNIQUE_GUIDES[id];
+        if (!g) return null;
+        return (
+          <div className="space-y-1">
+            <div className="font-semibold text-slate-900">{g.sequence.position}</div>
+            <div className="text-slate-600">{g.sequence.handoffNote}</div>
+          </div>
+        );
+      },
+    },
+    {
+      label: 'Worked example',
+      render: (id) => {
+        const g = TECHNIQUE_GUIDES[id];
+        if (!g) return null;
+        return (
+          <div className="space-y-1">
+            <div className="font-semibold text-slate-900">{g.workedExample.title}</div>
+            <div className="text-slate-600">{g.workedExample.outcome}</div>
+          </div>
+        );
+      },
     },
     {
       label: 'Biases countered',

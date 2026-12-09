@@ -57,30 +57,30 @@ export function normalizeBrief(raw: unknown): WorkshopBrief {
 // ---------------------------------------------------------------------------
 
 const GOAL_CORE: Record<WizardGoal, string[]> = {
-  strategy: ['outside-in', 'kac', 'alt-futures', 'force-field', 'premortem', 'swot-match'],
-  diagnosis: ['ach', 'kac', 'chronologies', 'circleboarding', 'argument-mapping', 'starbursting'],
-  stresstest: ['premortem', 'bowtie', 'ls-triz', 'what-if', 'self-critique', 'pcff'],
-  alignment: ['world-cafe', 'kaner-fishbowl', 'red-hat', 'adversarial-collab', 'ls-124all', 'kaner-gradients'],
-  foresight: ['alt-futures', 'futures-wheel', 'cone-of-plausibility', 'indicators', 'opportunities-incubator', 'outside-in'],
-  appraisal: ['pcff', 'swot-match', 'force-field', 'ngt', 'kaner-gradients', 'gs-hownowwow'],
+  strategy: ['outside-in', 'kac', 'alt-futures', 'force-field', 'premortem', 'swot-match', 'gs-sailboat', 'hyb-hmw-premortem', 'sys-impact-effort'],
+  diagnosis: ['ach', 'kac', 'chronologies', 'circleboarding', 'argument-mapping', 'starbursting', 'sys-iceberg-loops', 'dt-empathy-journey', 'hyb-journey-kac', 'hyb-worldcafe-ach', 'ls-w3'],
+  stresstest: ['premortem', 'bowtie', 'ls-triz', 'what-if', 'self-critique', 'pcff', 'hyb-sailboat-bowtie', 'hyb-hmw-premortem', 'dt-assumption-experiment'],
+  alignment: ['world-cafe', 'kaner-fishbowl', 'red-hat', 'adversarial-collab', 'ls-124all', 'kaner-gradients', 'hyb-fishbowl-gradients', 'hyb-triz-15pct', 'gs-sailboat'],
+  foresight: ['alt-futures', 'futures-wheel', 'cone-of-plausibility', 'indicators', 'opportunities-incubator', 'outside-in', 'hyb-sailboat-bowtie'],
+  appraisal: ['pcff', 'swot-match', 'force-field', 'ngt', 'kaner-gradients', 'gs-hownowwow', 'dt-assumption-experiment', 'sys-impact-effort'],
 };
 
 const OUTCOME_TECHNIQUES: Record<OutcomeId, string[]> = {
-  decision: ['kaner-gradients', 'force-field', 'ngt', 'pcff'],
-  options: ['cluster-brainstorming', 'gs-hownowwow', 'ngt', 'swot-match', 'ldj'],
-  diagnosis: ['ach', 'kac', 'chronologies', 'argument-mapping', 'circleboarding'],
-  'tested-plan': ['premortem', 'bowtie', 'pcff', 'what-if', 'ls-triz', 'self-critique'],
+  decision: ['kaner-gradients', 'force-field', 'ngt', 'pcff', 'sys-impact-effort', 'hyb-fishbowl-gradients'],
+  options: ['cluster-brainstorming', 'gs-hownowwow', 'ngt', 'swot-match', 'ldj', 'dt-hmw-crazy8s', 'opportunities-incubator'],
+  diagnosis: ['ach', 'kac', 'chronologies', 'argument-mapping', 'circleboarding', 'sys-iceberg-loops', 'dt-empathy-journey', 'hyb-journey-kac', 'hyb-worldcafe-ach'],
+  'tested-plan': ['premortem', 'bowtie', 'pcff', 'what-if', 'ls-triz', 'self-critique', 'hyb-sailboat-bowtie', 'hyb-hmw-premortem', 'dt-assumption-experiment'],
   scenarios: ['alt-futures', 'cone-of-plausibility', 'futures-wheel', 'indicators'],
-  'action-plan': ['indicators', 'force-field', 'opportunities-incubator', 'ldj', 'ls-troika'],
-  alignment: ['world-cafe', 'kaner-fishbowl', 'ls-124all', 'kaner-gradients', 'red-hat'],
+  'action-plan': ['indicators', 'force-field', 'opportunities-incubator', 'ldj', 'ls-troika', 'ls-15pct', 'hyb-triz-15pct', 'sys-impact-effort', 'ls-w3'],
+  alignment: ['world-cafe', 'kaner-fishbowl', 'ls-124all', 'kaner-gradients', 'red-hat', 'hyb-fishbowl-gradients', 'gs-sailboat'],
 };
 
 export const RISK_COUNTERS: Record<WizardRoomRisk, string[]> = {
-  groupthink: ['premortem', 'self-critique', 'ls-triz', 'team-a-team-b', 'kac'],
-  dominance: ['ngt', 'ls-124all', 'delphi-method', 'cluster-brainstorming'],
-  deadlock: ['adversarial-collab', 'ach', 'argument-mapping', 'kaner-fishbowl', 'kaner-gradients'],
-  mirroring: ['red-hat', 'outside-in', 'structured-analogies'],
-  deception: ['deception-detection', 'ach', 'chronologies'],
+  groupthink: ['premortem', 'self-critique', 'ls-triz', 'team-a-team-b', 'kac', 'hyb-triz-15pct', 'hyb-hmw-premortem'],
+  dominance: ['ngt', 'ls-124all', 'delphi-method', 'cluster-brainstorming', 'dt-hmw-crazy8s'],
+  deadlock: ['adversarial-collab', 'ach', 'argument-mapping', 'kaner-fishbowl', 'kaner-gradients', 'hyb-fishbowl-gradients', 'hyb-worldcafe-ach'],
+  mirroring: ['red-hat', 'outside-in', 'structured-analogies', 'dt-empathy-journey', 'hyb-journey-kac'],
+  deception: ['deception-detection', 'ach', 'chronologies', 'hyb-worldcafe-ach'],
 };
 
 /** Parse "5–15 people" style ranges. Returns [min, max]; max is Infinity for "100+". */
@@ -108,7 +108,8 @@ export function recommendTechniques(brief: WorkshopBrief, techniques: Technique[
       const cautions: string[] = [];
 
       if (brief.goal && GOAL_CORE[brief.goal].includes(tech.id)) {
-        score += 5;
+        const idx = GOAL_CORE[brief.goal].indexOf(tech.id);
+        score += idx < 2 ? 6 : 5;
         reasons.push(`Fits your goal: ${goal?.title.toLowerCase()}`);
       }
       for (const o of brief.outcomes) {
@@ -212,7 +213,72 @@ export function phaseCoverage(shortlist: string[], techniques: Technique[], budg
 // ---------------------------------------------------------------------------
 
 const ZONE_ORDER: DiamondZoneId[] = ['divergent', 'groan', 'convergent', 'closure'];
-const OPENERS = ['ls-124all', 'ngt'];
+const OPENERS = ['ls-124all', 'ngt', 'gs-sailboat'];
+
+/**
+ * Pedagogical intra-zone progression order so exercises in the same Diamond
+ * phase always flow logically (e.g., framing → ideation; assumptions → hypothesis
+ * testing; options/scenarios → stress-test → hardening; prioritization → agreement → governance).
+ */
+export const SEQUENCE_RANK: Record<string, number> = {
+  // Divergent: Opener -> Framing & Reality Map -> Ideation & Ripples
+  'ls-124all': 10,
+  'gs-sailboat': 12,
+  ngt: 14,
+  circleboarding: 20,
+  chronologies: 22,
+  starbursting: 24,
+  'outside-in': 26,
+  'dt-empathy-journey': 28,
+  'cluster-brainstorming': 32,
+  'dt-hmw-crazy8s': 36,
+  'futures-wheel': 38,
+  'ls-triz': 40,
+
+  // Groan Zone: Beliefs & Structure -> Competing Evidence & Perspective Collision
+  kac: 10,
+  'hyb-journey-kac': 12,
+  'sys-iceberg-loops': 16,
+  'cross-impact': 18,
+  'structured-analogies': 20,
+  'deception-detection': 22,
+  'world-cafe': 26,
+  'hyb-worldcafe-ach': 28,
+  ach: 30,
+  'team-a-team-b': 32,
+  'kaner-fishbowl': 34,
+  'red-hat': 36,
+  'adversarial-collab': 38,
+  'what-if': 40,
+  'argument-mapping': 42,
+  'delphi-method': 44,
+
+  // Convergent: Sense-Making & Scenarios -> Filtering & Redesign -> Stress-Test & Hardening
+  'ls-w3': 10,
+  'alt-futures': 14,
+  'cone-of-plausibility': 16,
+  'swot-match': 18,
+  'opportunities-incubator': 20,
+  'gs-hownowwow': 24,
+  'hyb-triz-15pct': 26,
+  'hyb-hmw-premortem': 28,
+  premortem: 30,
+  'hyb-sailboat-bowtie': 32,
+  bowtie: 34,
+  'dt-assumption-experiment': 36,
+  'force-field': 40,
+  pcff: 42,
+  'self-critique': 44,
+  'ls-troika': 46,
+  ldj: 48,
+
+  // Closure: Roadmap Prioritization -> Alignment Check -> Governance & Personal Agency
+  'sys-impact-effort': 10,
+  'kaner-gradients': 20,
+  'hyb-fishbowl-gradients': 22,
+  indicators: 30,
+  'ls-15pct': 40,
+};
 
 export interface BuiltAgenda {
   items: AgendaItem[];
@@ -228,8 +294,9 @@ function roundTo5(n: number): number {
 }
 
 /**
- * Sequence the chosen techniques along the diamond, add an opening, closing and breaks,
- * and shorten techniques (to no less than 60 % of their default time) to fit the target.
+ * Sequence the chosen techniques along the diamond (and in optimal pedagogical
+ * order within each phase), add an opening, closing and breaks, and shorten
+ * techniques (to no less than 60 % of their default time) to fit the target.
  */
 export function buildAgendaFromShortlist(
   shortlist: string[],
@@ -243,7 +310,11 @@ export function buildAgendaFromShortlist(
   const opener = chosen.find((t) => OPENERS.includes(t.id));
   const rest = chosen
     .filter((t) => t !== opener)
-    .sort((a, b) => ZONE_ORDER.indexOf(a.zone) - ZONE_ORDER.indexOf(b.zone));
+    .sort((a, b) => {
+      const zDiff = ZONE_ORDER.indexOf(a.zone) - ZONE_ORDER.indexOf(b.zone);
+      if (zDiff !== 0) return zDiff;
+      return (SEQUENCE_RANK[a.id] ?? 50) - (SEQUENCE_RANK[b.id] ?? 50);
+    });
 
   const openingMin = opener ? opener.duration : 15;
   const closingMin = 15;

@@ -1,7 +1,9 @@
 import { GROAN_SITUATIONS } from '../../data/referenceData';
+import { TECHNIQUE_GUIDES } from '../../data/techniqueGuides';
 import { EFFORT_LABELS, TECHNIQUE_INSIGHTS } from '../../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../../data/techniques';
 import type { AchRating, AgendaZoneId, Technique, WorkspaceSnapshot } from '../../types/workshop';
+import { buildPrepChecklist } from '../facilitatorTools';
 import { addMinutesToClock, evaluateAch, evaluateGradients, formatMinutes, zoneLabel } from '../workshopLogic';
 import { COLORS, PdfKit, TONES, ZONE_COLORS, pdfSafe, type RGB, type TableCell, type Tone } from './kit';
 
@@ -103,6 +105,77 @@ export function buildFacilitatorPacket(ws: WorkspaceSnapshot): BuiltPdf {
       runOfShowRows(ws, true),
       { zebra: false, rowFill: (i) => (a.items[i]?.type === 'break' ? COLORS.panel : undefined) }
     );
+
+    const prep = buildPrepChecklist(a, SAT_TECHNIQUES);
+    if (prep.materials.length > 0) {
+      kit.section('Room & materials packing list', {
+        intro: 'Auto-consolidated from the techniques in your agenda so everything is in the room before participants arrive.',
+        keep: 100,
+      });
+      kit.table(
+        [
+          { header: 'Supply / setup item', width: 0.52 },
+          { header: 'Needed for', width: 0.48 },
+        ],
+        prep.materials.map((item) => [
+          { text: `[ ]  ${item.label}`, bold: true },
+          { text: item.usedBy.join(', ') },
+        ]),
+        { zebra: true }
+      );
+    }
+  }
+
+  if (ws.roster && ws.roster.rounds.length > 0 && ws.roster.participants.length > 0) {
+    const pById = new Map(ws.roster.participants.map((p) => [p.id, p]));
+    const roleTags: Record<string, string> = {
+      host: 'Host',
+      reporter: 'Reporter',
+      challenger: 'Challenger',
+      scribe: 'Scribe',
+      timekeeper: 'Timer',
+    };
+    kit.section('Breakout room assignments', {
+      intro: `${ws.roster.participants.filter((p) => p.present).length} checked-in participants across ${ws.roster.rounds.length} planned breakout round(s).`,
+      keep: 100,
+    });
+    for (const rd of ws.roster.rounds) {
+      kit.subheading(`${rd.title}`, { meta: `${rd.durationMin} min`, keep: 90 });
+      kit.table(
+        [
+          { header: 'Room / table', width: 0.24 },
+          { header: 'Assigned prompt', width: 0.28 },
+          { header: 'Members & table roles', width: 0.48 },
+        ],
+        rd.groups.map((g) => {
+          const members = g.memberIds
+            .map((id) => {
+              const p = pById.get(id);
+              if (!p) return null;
+              let microTag = '';
+              if (g.roleAssignments) {
+                for (const [rKey, holderId] of Object.entries(g.roleAssignments)) {
+                  if (holderId === p.id) {
+                    microTag = ` [${roleTags[rKey] ?? rKey}]`;
+                    break;
+                  }
+                }
+              } else if (g.reporterId === p.id) {
+                microTag = ' [Reporter]';
+              }
+              return `${p.name}${microTag}${p.team ? ` (${p.team})` : ''}`;
+            })
+            .filter(Boolean)
+            .join(', ');
+          return [
+            { text: g.name, sub: g.location || undefined, bold: true },
+            { text: g.topic || '—' },
+            { text: members || 'Unassigned' },
+          ];
+        }),
+        { zebra: true }
+      );
+    }
   }
 
   const techs = [...new Set(a.items.map((i) => i.techId).filter(Boolean) as string[])]
@@ -174,6 +247,7 @@ function techniqueBody(kit: PdfKit, tech: Technique, o: { compact: boolean }): v
 
 export function buildTechniqueGuide(tech: Technique, org: string): BuiltPdf {
   const insight = TECHNIQUE_INSIGHTS[tech.id];
+  const guide = TECHNIQUE_GUIDES[tech.id];
   const kit = new PdfKit({ docTitle: `${tech.name} — Technique guide`, org });
   kit.coverBand({
     kicker: `${tech.methodology}  ·  ${tech.family}`,
@@ -187,8 +261,21 @@ export function buildTechniqueGuide(tech: Technique, org: string): BuiltPdf {
     { text: `${tech.duration} min`, tone: 'slate' },
     { text: tech.groupSize, tone: 'slate' },
   ]);
+  if (tech.hybridOrigins?.length && guide?.hybridRationale) {
+    kit.callout(
+      `${tech.hybridOrigins.join(' + ')} — ${guide.hybridRationale}`,
+      { tone: 'brand', title: 'Why this hybrid works', size: 10.2 }
+    );
+  }
+  if (guide) {
+    kit.section('Overview & when to use it', { keep: 120 });
+    guide.overview.split('\n\n').forEach((para) => {
+      kit.paragraph(para, { size: 9.8, color: COLORS.body, after: 8 });
+    });
+    kit.callout(guide.whenToUse, { tone: 'slate', title: 'When to deploy & deliverables', size: 9.8 });
+  }
   if (insight) {
-    kit.callout(insight.bestFor, { tone: 'brand', title: 'Best for', size: 11.5, style: 'bold' });
+    kit.callout(insight.bestFor, { tone: 'brand', title: 'Best for', size: 11.2, style: 'bold' });
     kit.cards(
       [
         { title: 'Strengths', bullets: insight.strengths, tone: 'emerald', fill: 'soft' },
@@ -217,6 +304,22 @@ export function buildTechniqueGuide(tech: Technique, org: string): BuiltPdf {
     }
   }
   kit.section('How to run it', { keep: 160 });
+  if (guide) {
+    const names = (ids: string[]) =>
+      ids
+        .map((id) => SAT_TECHNIQUES.find((t) => t.id === id)?.name)
+        .filter(Boolean)
+        .join(', ');
+    kit.keyValues(
+      [
+        ['Sequence position', guide.sequence.position],
+        ['Feeds from', names(guide.sequence.upstream) || 'Workshop opener (no prerequisite)'],
+        ['Hands off to', names(guide.sequence.downstream) || 'Workshop closing step'],
+        ['Artifact handoff', guide.sequence.handoffNote],
+      ],
+      { cols: 2, after: 10 }
+    );
+  }
   kit.keyValues(
     [
       ['Materials', tech.materials],
@@ -229,6 +332,27 @@ export function buildTechniqueGuide(tech: Technique, org: string): BuiltPdf {
   kit.steps(tech.steps.map((s) => ({ title: s.title, minutes: s.min, text: s.prompt })));
   if (tech.remoteTip) kit.callout(tech.remoteTip, { tone: 'sky', title: 'Running it online or hybrid' });
   kit.listBox(tech.pitfalls, { title: 'Common pitfalls and fixes', tone: 'amber' });
+
+  if (guide) {
+    const ex = guide.workedExample;
+    kit.section('Full worked example', {
+      intro: ex.title,
+      keep: 180,
+    });
+    kit.paragraph(ex.context, { size: 9.8, color: COLORS.body, after: 8 });
+    kit.keyValues([['Room setup', ex.roomSetup]], { cols: 1, after: 8 });
+    kit.callout(ex.focalQuestion, { tone: 'brand', title: 'Focal question on the wall', size: 10.5, style: 'bold' });
+    kit.eyebrow(ex.artifactTitle, 'brand');
+    kit.table(
+      [
+        { header: 'Wall / board item', width: 0.32 },
+        { header: 'Sample participant output', width: 0.68 },
+      ],
+      ex.walkthrough.map((w) => [{ text: w.label, bold: true }, w.content])
+    );
+    kit.callout(ex.outcome, { tone: 'emerald', title: 'Decision & outcome', size: 10 });
+  }
+
   return { kit, filename: `Technique_Guide_${tech.id}.pdf` };
 }
 

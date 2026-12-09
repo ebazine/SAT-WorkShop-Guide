@@ -18,6 +18,7 @@ import type {
   WorkshopLibrary,
   WorkspaceSnapshot,
 } from '../types/workshop';
+import { createDemoRoster, createEmptyRoster, normalizeRoster } from './breakoutLogic';
 import { createDefaultBrief, normalizeBrief } from './setupLogic';
 
 export const WORKSPACE_VERSION = 6;
@@ -67,6 +68,7 @@ export function createDemoWorkspace(): WorkspaceSnapshot {
     indicators: clone(INDICATORS_SAMPLE),
     retro: clone(RETRO_SAMPLE),
     parkingLot: clone(PARKING_LOT_SAMPLE),
+    roster: createDemoRoster(),
     brief: createDefaultBrief({
       context:
         'Partner adoption of the new reporting portal and compliance reporting have been uneven across the portfolio. Leadership wants a clear direction for the next three years.',
@@ -144,6 +146,7 @@ export function createBlankWorkspace(title = 'Untitled Workshop'): WorkspaceSnap
     indicators: [],
     retro: { prompt: '', cards: [] },
     parkingLot: [],
+    roster: createEmptyRoster(),
     brief: createDefaultBrief(),
   };
 }
@@ -185,6 +188,7 @@ export function normalizeWorkspace(raw: unknown, fallback: WorkspaceSnapshot): W
     indicators: Array.isArray(d.indicators) ? d.indicators : fb.indicators,
     retro: d.retro && Array.isArray(d.retro.cards) ? d.retro : fb.retro,
     parkingLot: Array.isArray(d.parkingLot) ? d.parkingLot : fb.parkingLot,
+    roster: normalizeRoster(d.roster, fb.roster),
     brief: d.brief && typeof d.brief === 'object' ? normalizeBrief(d.brief) : derivedBrief(),
   };
 }

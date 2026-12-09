@@ -228,6 +228,18 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
       >
         {BOARD_TABS.map((b) => {
           const active = activeBoard === b.id;
+          const countMap: Record<BoardId, number> = {
+            ach: ach.evidence.length,
+            kac: kac.length,
+            premortem: premortem.items.length,
+            futures: futures.quadrants.filter((q) => q.title.trim() || q.story.trim()).length,
+            convergence: convergence.hnw.length,
+            bowtie: bowtie.left.length + bowtie.right.length,
+            pcff: pcff.pros.length + pcff.cons.length,
+            indicators: indicators.length,
+            retro: retro.cards.length,
+          };
+          const count = countMap[b.id];
           return (
             <button
               key={b.id}
@@ -235,13 +247,22 @@ export const LiveBoardsView: React.FC<LiveBoardsViewProps> = ({
               role="tab"
               aria-selected={active}
               onClick={() => onSelectBoard(b.id)}
-              className={`px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 active
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {b.label}
+              <span>{b.label}</span>
+              {count > 0 && (
+                <span
+                  className={`font-mono text-[10px] tabular-nums ${
+                    active ? 'text-[#3730A3]' : 'text-slate-400'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
             </button>
           );
         })}

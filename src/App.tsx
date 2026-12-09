@@ -23,18 +23,21 @@ import {
   Redo2,
   Search,
   Undo2,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
 import { AgendaBuilderView } from './components/AgendaBuilderView';
+import { BrandLogo } from './components/BrandLogo';
 import { CoachPanel } from './components/CoachPanel';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { GroanZoneView } from './components/GroanZoneView';
 import { LibraryView } from './components/LibraryView';
 import { LiveBoardsView } from './components/LiveBoardsView';
 import { ParkingLotDrawer } from './components/ParkingLotDrawer';
+import { ParticipantsBreakoutsView } from './components/ParticipantsBreakoutsView';
 import { PdfStudioView } from './components/PdfStudioView';
-import { PresenterTimer, RoomTimerCard } from './components/RoomTimerPanels';
+import { PresenterTimer, RoomTimerCard, StageClockModal } from './components/RoomTimerPanels';
 import { MOD_KEY, ShortcutsModal } from './components/ShortcutsModal';
 import { TechniqueModal } from './components/TechniqueModal';
 import { WorkshopManagerModal } from './components/WorkshopManagerModal';
@@ -66,6 +69,10 @@ import {
   generateWallPostersPdf,
 } from './utils/pdfEngine';
 import { useRoomTimer } from './utils/useRoomTimer';
+import {
+  buildCalendarIcs,
+  buildParticipantInviteText,
+} from './utils/facilitatorTools';
 import {
   buildAgendaMarkdown,
   buildFullSynthesisMarkdown,
@@ -104,6 +111,7 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: TabId; label: string
     label: '3 · Run',
     items: [
       { id: 'builder', label: 'Agenda & runner', icon: CalendarClock },
+      { id: 'people', label: 'People & breakouts', icon: Users },
       { id: 'sandbox', label: 'Live boards', icon: Presentation },
       { id: 'scripts', label: 'Difficult moments', icon: MessageSquareWarning },
     ],
@@ -114,13 +122,23 @@ const NAV_GROUPS: Array<{ label: string; items: Array<{ id: TabId; label: string
   },
 ];
 
-const TAB_ORDER: TabId[] = ['setup', 'framework', 'library', 'builder', 'sandbox', 'scripts', 'pdfstudio'];
+const TAB_ORDER: TabId[] = [
+  'setup',
+  'framework',
+  'library',
+  'builder',
+  'people',
+  'sandbox',
+  'scripts',
+  'pdfstudio',
+];
 
 const TAB_BREADCRUMB: Record<TabId, string> = {
   setup: 'Guided setup',
   framework: 'How it works',
   library: 'Technique library',
   builder: 'Agenda & live runner',
+  people: 'Participants & breakouts',
   sandbox: 'Live workshop boards',
   scripts: 'Difficult moments in the room',
   pdfstudio: 'Reports & PDFs',
@@ -176,6 +194,18 @@ function downloadJson(payload: unknown, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function downloadTextFile(content: string, filename: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function slugify(text: string): string {
   return (
     text
@@ -206,6 +236,7 @@ export default function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [stageClockOpen, setStageClockOpen] = useState(false);
   const [selectedSituation, setSelectedSituation] = useState('filibuster');
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
 
@@ -235,7 +266,16 @@ export default function App() {
   );
 
   const timer = useRoomTimer(
-    useCallback(() => notify('Time is up — transition to debrief.', { tone: 'info' }), [notify])
+    useCallback(
+      (finishedLabel?: string) =>
+        notify(
+          finishedLabel && /break/i.test(finishedLabel)
+            ? `${finishedLabel} finished — welcome the room back.`
+            : 'Time is up — transition to debrief.',
+          { tone: 'info' }
+        ),
+      [notify]
+    )
   );
 
   // Keep the library in sync with the active workshop (skip when nothing changed, e.g. after switching).
@@ -519,6 +559,16 @@ export default function App() {
     notify(`Saved ${filename}`);
   }, [ws, notify]);
 
+  const copyParticipantInvite = useCallback(() => {
+    copyText(buildParticipantInviteText(ws), 'Copied participant pre-read invite');
+  }, [ws, copyText]);
+
+  const downloadCalendarIcs = useCallback(() => {
+    const filename = `${slugify(ws.agenda.title)}_invite.ics`;
+    downloadTextFile(buildCalendarIcs(ws), filename, 'text/calendar;charset=utf-8');
+    notify(`Downloaded ${filename}`);
+  }, [ws, notify]);
+
   const importJson = useCallback(
     (file: File) =>
       readJsonFile(
@@ -651,9 +701,14 @@ export default function App() {
   );
 
   const startModuleTimer = useCallback(
-    (mins: number) => {
-      timer.setMinutes(mins, true);
-      notify(`Room timer started for ${mins} minutes`);
+    (mins: number, label?: string, isBreak = false) => {
+      if (isBreak) {
+        timer.startBreak(mins, label || 'Workshop Break');
+        notify(`Break timer started for ${mins} minutes`);
+      } else {
+        timer.setMinutes(mins, true, label || `${mins} min Module`);
+        notify(`Room timer started for ${mins} minutes`);
+      }
     },
     [timer, notify]
   );
@@ -664,6 +719,7 @@ export default function App() {
     parkingOpen ||
     managerOpen ||
     shortcutsOpen ||
+    stageClockOpen ||
     mobileSidebarOpen ||
     modalTechId !== null;
 
@@ -709,7 +765,7 @@ export default function App() {
         toggleProjection();
       } else if (e.key === 'Escape' && projectionMode) {
         exitProjection();
-      } else if (/^[1-7]$/.test(e.key)) {
+      } else if (/^[1-8]$/.test(e.key)) {
         navigateTab(TAB_ORDER[Number(e.key) - 1]);
       }
     };
@@ -762,6 +818,40 @@ export default function App() {
         shortcut: 'T',
         run: timer.toggle,
       },
+      {
+        id: 'a-stage-clock',
+        group: 'Actions',
+        label: 'Project fullscreen stage clock / break screen',
+        keywords: 'clock watch break screen fullscreen timer',
+        run: () => setStageClockOpen(true),
+      },
+      {
+        id: 'a-break-15',
+        group: 'Actions',
+        label: 'Start 15 min coffee break & project screen',
+        keywords: 'coffee break bio pause rest',
+        run: () => {
+          timer.startBreak(15, 'Coffee & Refreshment Break');
+          setStageClockOpen(true);
+        },
+      },
+      {
+        id: 'a-watch-mode',
+        group: 'Actions',
+        label: 'Switch timekeeper to normal wall watch',
+        keywords: 'clock watch current time',
+        run: () => {
+          timer.setMode('watch');
+          setStageClockOpen(true);
+        },
+      },
+      {
+        id: 'a-stopwatch-mode',
+        group: 'Actions',
+        label: 'Switch timekeeper to stopwatch',
+        keywords: 'stopwatch elapsed laps',
+        run: () => timer.setMode('stopwatch'),
+      },
       ...[5, 10, 15, 20, 30].map((m) => ({
         id: `a-timer-${m}`,
         group: 'Actions',
@@ -795,6 +885,8 @@ export default function App() {
       { id: 'a-pdf-wb', group: 'Actions', label: 'Download Participant Workbook (PDF)', keywords: 'export handout', run: () => downloadPdf('workbook') },
       { id: 'a-pdf-syn', group: 'Actions', label: 'Download Synthesis Report (PDF)', keywords: 'export report', run: () => downloadPdf('synthesis') },
       { id: 'a-pdf-post', group: 'Actions', label: 'Download Wall Posters (PDF)', keywords: 'export print', run: () => downloadPdf('posters') },
+      { id: 'a-invite', group: 'Actions', label: 'Copy participant pre-read invite', keywords: 'email brief share', run: copyParticipantInvite },
+      { id: 'a-ics', group: 'Actions', label: 'Download calendar invite (.ics)', keywords: 'calendar schedule outlook google', run: downloadCalendarIcs },
       {
         id: 'a-md',
         group: 'Actions',
@@ -850,6 +942,8 @@ export default function App() {
     copyText,
     ws,
     exportJson,
+    copyParticipantInvite,
+    downloadCalendarIcs,
     launchBoard,
     library,
     openWorkshop,
@@ -857,12 +951,14 @@ export default function App() {
   ]);
 
   const openParkingCount = ws.parkingLot.filter((p) => !p.done).length;
+  const presentPeopleCount = ws.roster.participants.filter((p) => p.present).length;
   const agendaMinutes = totalAgendaMinutes(ws);
 
 
   const navBadge = (id: TabId): string | null => {
     if (id === 'library') return String(SAT_TECHNIQUES.length);
     if (id === 'builder') return String(ws.agenda.items.length);
+    if (id === 'people') return String(presentPeopleCount);
     if (id === 'sandbox') return String(BOARD_COUNT);
     return null;
   };
@@ -970,15 +1066,15 @@ export default function App() {
       {/* Desktop Sidebar (hidden in projection mode) */}
       {!projectionMode && (
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-slate-200 no-print z-30">
-          <div className="h-16 px-5 border-b border-slate-200 flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-slate-900 to-[#3730A3] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <Compass className="w-4 h-4" />
-            </div>
-            <div className="leading-tight">
-              <span className="block font-display text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">
+          <div className="h-16 px-4 border-b border-slate-200 flex items-center gap-2.5 shrink-0">
+            <BrandLogo size={34} className="shrink-0 shadow-xs rounded-[10px]" />
+            <div className="leading-tight min-w-0">
+              <span className="block font-display text-sm font-extrabold tracking-tight text-slate-900 whitespace-nowrap">
                 SAT Workshop Studio
               </span>
-              <span className="block text-[10px] font-medium text-slate-400">Facilitator command center</span>
+              <span className="block text-[10px] font-medium text-slate-500 truncate">
+                Facilitator command center
+              </span>
             </div>
           </div>
 
@@ -1000,7 +1096,7 @@ export default function App() {
           <div className="flex-1 px-3 py-4 overflow-y-auto custom-scroll">{renderNav('desktop')}</div>
 
           <div className="p-3 border-t border-slate-200 space-y-2 bg-[#F8FAFC] shrink-0">
-            <RoomTimerCard timer={timer} />
+            <RoomTimerCard timer={timer} onOpenStage={() => setStageClockOpen(true)} />
             {parkingButton}
           </div>
         </aside>
@@ -1018,8 +1114,13 @@ export default function App() {
           }}
         >
           <div className="w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col">
-            <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <span className="font-display text-sm font-bold text-slate-900">SAT Workshop Studio</span>
+            <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2.5">
+                <BrandLogo size={30} className="shrink-0" />
+                <span className="font-display text-sm font-extrabold tracking-tight text-slate-900">
+                  SAT Workshop Studio
+                </span>
+              </div>
               <button
                 type="button"
                 aria-label="Close navigation menu"
@@ -1034,7 +1135,13 @@ export default function App() {
               {renderNav('mobile')}
             </div>
             <div className="p-3 border-t border-slate-200 space-y-2 bg-[#F8FAFC] shrink-0">
-              <RoomTimerCard timer={timer} />
+              <RoomTimerCard
+                timer={timer}
+                onOpenStage={() => {
+                  setMobileSidebarOpen(false);
+                  setStageClockOpen(true);
+                }}
+              />
               {parkingButton}
             </div>
           </div>
@@ -1197,11 +1304,16 @@ export default function App() {
           {activeTab === 'framework' && <WorkshopOsView onNavigateTab={navigateTab} onOpenTech={setModalTechId} />}
 
           {activeTab === 'library' && (
-            <LibraryView onOpenTech={setModalTechId} onAddToAgenda={addSatToAgenda} />
+            <LibraryView
+              agendaTechIds={ws.agenda.items.map((i) => i.techId).filter((id): id is string => Boolean(id))}
+              onOpenTech={setModalTechId}
+              onAddToAgenda={addSatToAgenda}
+            />
           )}
 
           {activeTab === 'builder' && (
             <AgendaBuilderView
+              workshopId={library.activeId}
               agenda={ws.agenda}
               workshopDate={ws.pdfMeta.date}
               runnerOpen={runnerOpen}
@@ -1219,8 +1331,23 @@ export default function App() {
               onLaunchBoard={launchBoard}
               onDownloadFacilitatorPdf={() => downloadPdf('facilitator')}
               onCopyMarkdown={() => copyText(buildAgendaMarkdown(ws.agenda, ws.pdfMeta), 'Copied agenda Markdown')}
+              onCopyPackingList={(md) => copyText(md, 'Copied room & materials prep checklist')}
               onExportJson={exportJson}
               onImportJson={importJson}
+            />
+          )}
+
+          {activeTab === 'people' && (
+            <ParticipantsBreakoutsView
+              roster={ws.roster}
+              timer={timer}
+              workshopTitle={ws.agenda.title}
+              onUpdateRoster={(updater) =>
+                setWs((prev) => ({ ...prev, roster: updater(prev.roster) }))
+              }
+              onStartBreakoutTimer={(mins, label) => startModuleTimer(mins, label, false)}
+              onCopyText={copyText}
+              onNotify={(msg) => notify(msg)}
             />
           )}
 
@@ -1276,6 +1403,8 @@ export default function App() {
               onDownloadSynthesis={() => downloadPdf('synthesis')}
               onDownloadSingleTech={downloadTechPdf}
               onDownloadPosters={() => downloadPdf('posters')}
+              onCopyParticipantInvite={copyParticipantInvite}
+              onDownloadCalendarIcs={downloadCalendarIcs}
               onCopyFullReport={() => copyText(buildFullSynthesisMarkdown(ws), 'Copied full synthesis report (.md)')}
               onExportJson={exportJson}
               onImportJson={importJson}
@@ -1296,9 +1425,18 @@ export default function App() {
           })()}
           openParkingCount={openParkingCount}
           onOpenParking={() => setParkingOpen(true)}
+          onOpenStage={() => setStageClockOpen(true)}
           onExitProjection={exitProjection}
         />
       )}
+
+      {/* Fullscreen Stage Clock / Break Screen */}
+      <StageClockModal
+        open={stageClockOpen}
+        timer={timer}
+        workshopTitle={ws.agenda.title}
+        onClose={() => setStageClockOpen(false)}
+      />
 
       {/* Modals & Drawers */}
       <TechniqueModal

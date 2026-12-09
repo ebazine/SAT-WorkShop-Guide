@@ -3,6 +3,7 @@ export type TabId =
   | 'framework'
   | 'library'
   | 'builder'
+  | 'people'
   | 'scripts'
   | 'sandbox'
   | 'pdfstudio';
@@ -26,7 +27,10 @@ export type Methodology =
   | 'SAT'
   | 'Liberating Structures'
   | 'Gamestorming'
-  | 'Kaner Participatory';
+  | 'Kaner Participatory'
+  | 'Design Thinking'
+  | 'Systems & Strategy'
+  | 'Hybrid';
 
 export type TechniqueFamily =
   | 'Exploration'
@@ -68,6 +72,53 @@ export interface Technique {
   steps: TechniqueStep[];
   pitfalls: string[];
   pairsWith: string[];
+  /** For Hybrid exercises: the 2+ source frameworks/methods fused together. */
+  hybridOrigins?: string[];
+}
+
+export interface SequenceRole {
+  /** Where in a workshop arc this exercise shines (e.g., "Early Divergent · Framing"). */
+  position: string;
+  /** Exercise IDs whose artifacts feed directly into this exercise. */
+  upstream: string[];
+  /** Exercise IDs that naturally consume this exercise's output. */
+  downstream: string[];
+  /** One-sentence explanation of how artifacts hand off into and out of this exercise. */
+  handoffNote: string;
+}
+
+export interface WorkedExampleItem {
+  /** Card, column, row, or step label shown on the workshop wall/board. */
+  label: string;
+  /** Concrete sample text written by participants in the example session. */
+  content: string;
+}
+
+export interface WorkedExample {
+  title: string;
+  /** Realistic organization, team, and stakes. */
+  context: string;
+  /** Exact focal question put on the wall. */
+  focalQuestion: string;
+  /** Participants, room setup, and timebox used in the example. */
+  roomSetup: string;
+  /** Name of the physical/digital artifact produced (e.g. "Completed ACH Matrix Snapshot"). */
+  artifactTitle: string;
+  /** 3–5 concrete wall/board artifacts from the worked session. */
+  walkthrough: WorkedExampleItem[];
+  /** Concrete breakthrough, decision, owner, or next step produced in the room. */
+  outcome: string;
+}
+
+export interface TechniqueGuide {
+  /** Deep conceptual explanation of mechanics and cognitive/social dynamics. */
+  overview: string;
+  /** Practical guidance on when to deploy it, what deliverable it creates, and how it differs from neighbors. */
+  whenToUse: string;
+  /** For hybrid exercises (or key cross-framework pairings): why combining the methods outperforms running them separately. */
+  hybridRationale?: string;
+  sequence: SequenceRole;
+  workedExample: WorkedExample;
 }
 
 export interface AgendaItem {
@@ -281,6 +332,111 @@ export interface WizardConfig {
   decisionRule: string;
 }
 
+export type ParticipantRole =
+  | 'participant'
+  | 'facilitator'
+  | 'sponsor'
+  | 'outsider'
+  | 'note-taker';
+
+export type SeniorityLevel =
+  | 'executive'
+  | 'senior'
+  | 'mid'
+  | 'specialist'
+  | 'frontline'
+  | 'external';
+
+export type ExperienceBand = 'none' | 'emerging' | 'seasoned' | 'veteran';
+
+export type TechnicalDepth =
+  | 'non-technical'
+  | 'hybrid'
+  | 'specialist'
+  | 'deep-tech';
+
+export type FunctionArea =
+  | 'strategy'
+  | 'operations'
+  | 'engineering'
+  | 'product'
+  | 'finance'
+  | 'field'
+  | 'external';
+
+export type VoiceStyle = 'balanced' | 'vocal' | 'quiet' | 'challenger';
+
+export type GroupMicroRole =
+  | 'host'
+  | 'reporter'
+  | 'challenger'
+  | 'scribe'
+  | 'timekeeper';
+
+export type RoleDeckMode = 'reporter-only' | 'full-roles';
+
+export interface Participant {
+  id: string;
+  name: string;
+  email?: string;
+  title?: string;
+  team: string;
+  role: ParticipantRole;
+  seniority: SeniorityLevel;
+  managementExp: ExperienceBand;
+  technicalDepth: TechnicalDepth;
+  functionArea: FunctionArea;
+  voiceStyle: VoiceStyle;
+  tags: string[];
+  present: boolean;
+  notes: string;
+}
+
+export interface PairingConstraint {
+  id: string;
+  type: 'apart' | 'together';
+  participantIds: [string, string];
+  reason?: string;
+}
+
+export type BreakoutStrategy =
+  | 'mix-teams'
+  | 'diagonal-slice'
+  | 'peer-hierarchy'
+  | 'tech-business-bridge'
+  | 'balance-voices'
+  | 'red-vs-blue'
+  | 'same-team'
+  | 'random'
+  | 'manual';
+
+export interface BreakoutGroup {
+  id: string;
+  name: string;
+  location: string;
+  topic: string;
+  memberIds: string[];
+  reporterId?: string;
+  /** Optional structured table roles (host, reporter, challenger, scribe, timekeeper). */
+  roleAssignments?: Partial<Record<GroupMicroRole, string>>;
+}
+
+export interface BreakoutRound {
+  id: string;
+  title: string;
+  durationMin: number;
+  strategy: BreakoutStrategy;
+  roleDeck?: RoleDeckMode;
+  groups: BreakoutGroup[];
+}
+
+export interface RoomRosterState {
+  participants: Participant[];
+  rounds: BreakoutRound[];
+  activeRoundId: string | null;
+  constraints?: PairingConstraint[];
+}
+
 export interface WorkspaceSnapshot {
   version: number;
   pdfMeta: PdfMeta;
@@ -295,6 +451,7 @@ export interface WorkspaceSnapshot {
   indicators: IndicatorItem[];
   retro: RetroState;
   parkingLot: ParkingLotItem[];
+  roster: RoomRosterState;
   brief: WorkshopBrief;
 }
 

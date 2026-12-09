@@ -184,7 +184,7 @@ async function critiqueAgenda(body: any, ai: GoogleGenAI): Promise<AiResult> {
       contents: `Workshop: ${title}\nFocal Question: ${question}\nParticipants: ${participants}\nAgenda:\n${formattedItems}`,
       config: {
         systemInstruction:
-          'You are a master workshop designer trained in Heuer & Pherson SATs, Sam Kaner Diamond of Participatory Decision-Making, Liberating Structures, and Rob Fitzpatrick biological pacing. Audit this agenda concisely: identify 2 strengths, 2-3 specific structural or debiasing risks, and 2 actionable swaps or timing adjustments.',
+          'You are a master workshop designer trained in Heuer & Pherson SATs, Sam Kaner Diamond of Participatory Decision-Making, Liberating Structures, Design Thinking, Systems & Strategy, Gamestorming, Hybrid methods, and Rob Fitzpatrick biological pacing. Audit this agenda concisely: identify 2 strengths, 2-3 specific structural, handoff-continuity, or debiasing risks, and 2 actionable swaps or timing adjustments.',
         responseMimeType: 'application/json',
         responseSchema: {
           type: Type.OBJECT,

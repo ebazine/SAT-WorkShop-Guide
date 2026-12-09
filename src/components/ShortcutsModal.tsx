@@ -30,9 +30,10 @@ const SHORTCUTS: Array<{ group: string; items: Array<[string, string]> }> = [
       ['2', 'How it works'],
       ['3', 'Technique library'],
       ['4', 'Agenda & runner'],
-      ['5', 'Live boards'],
-      ['6', 'Difficult moments'],
-      ['7', 'Reports & PDFs'],
+      ['5', 'People & breakouts'],
+      ['6', 'Live boards'],
+      ['7', 'Difficult moments'],
+      ['8', 'Reports & PDFs'],
     ],
   },
 ];

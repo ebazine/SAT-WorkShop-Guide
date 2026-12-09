@@ -1,6 +1,7 @@
 import type { Technique } from '../types/workshop';
+import { EXTENDED_TECHNIQUES } from './extendedTechniques';
 
-export const SAT_TECHNIQUES: Technique[] = [
+const CORE_TECHNIQUES: Technique[] = [
   {
     id: 'cluster-brainstorming',
     name: 'Cluster Brainstorming',
@@ -875,3 +876,5 @@ export const SAT_TECHNIQUES: Technique[] = [
     pairsWith: ['ach', 'adversarial-collab', 'self-critique'],
   },
 ];
+
+export const SAT_TECHNIQUES: Technique[] = [...CORE_TECHNIQUES, ...EXTENDED_TECHNIQUES];

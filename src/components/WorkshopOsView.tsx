@@ -38,7 +38,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
       <section className="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
         <div className="max-w-4xl">
           <p className="text-xs font-medium text-slate-500">
-            Structured Analytic Techniques · Liberating Structures · Gamestorming · Sam Kaner
+            Structured Analytic Techniques · Design Thinking · Systems &amp; Strategy · Liberating Structures · Gamestorming · Sam Kaner · Hybrids
           </p>
           <h1 className="mt-2 font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
             How a good workshop is built
@@ -62,7 +62,7 @@ export const WorkshopOsView: React.FC<WorkshopOsViewProps> = ({
             {
               n: 2,
               title: 'Learn',
-              text: `${SAT_TECHNIQUES.length} techniques with strengths, limitations and when to avoid them.`,
+              text: `${SAT_TECHNIQUES.length} SAT, complementary & hybrid techniques with deep guides, sequencing handoffs, and full worked examples.`,
               tab: 'library' as TabId,
               cta: 'Browse techniques',
             },

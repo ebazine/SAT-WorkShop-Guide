@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { GitCompareArrows, Plus, Search, X } from 'lucide-react';
+import { Check, GitCompareArrows, Plus, Search, X } from 'lucide-react';
 import { SAT_TO_BOARD } from '../data/referenceData';
+import { TECHNIQUE_GUIDES } from '../data/techniqueGuides';
 import { TECHNIQUE_INSIGHTS } from '../data/techniqueInsights';
 import { SAT_TECHNIQUES } from '../data/techniques';
 import { TechniqueCompareModal } from './TechniqueCompareModal';
@@ -13,27 +14,43 @@ import type {
 } from '../types/workshop';
 import { zoneLabel } from '../utils/workshopLogic';
 
+type DurationBand = 'all' | 'quick' | 'standard' | 'deep';
+
 interface LibraryViewProps {
+  agendaTechIds?: string[];
   onOpenTech: (techId: string) => void;
   onAddToAgenda: (techId: string) => void;
 }
 
+const countMethod = (m: Methodology) => SAT_TECHNIQUES.filter((t) => t.methodology === m).length;
+
 const METHODOLOGY_TABS: Array<{ value: 'all' | Methodology; label: string }> = [
   { value: 'all', label: `All (${SAT_TECHNIQUES.length})` },
-  { value: 'SAT', label: `SATs (${SAT_TECHNIQUES.filter((t) => t.methodology === 'SAT').length})` },
-  { value: 'Liberating Structures', label: 'Liberating Structures' },
-  { value: 'Gamestorming', label: 'Gamestorming' },
-  { value: 'Kaner Participatory', label: 'Kaner & Participatory' },
+  { value: 'SAT', label: `SATs (${countMethod('SAT')})` },
+  { value: 'Hybrid', label: `Hybrid (${countMethod('Hybrid')})` },
+  { value: 'Liberating Structures', label: `Liberating Structures (${countMethod('Liberating Structures')})` },
+  { value: 'Design Thinking', label: `Design Thinking (${countMethod('Design Thinking')})` },
+  { value: 'Gamestorming', label: `Gamestorming (${countMethod('Gamestorming')})` },
+  { value: 'Systems & Strategy', label: `Systems & Strategy (${countMethod('Systems & Strategy')})` },
+  { value: 'Kaner Participatory', label: `Kaner (${countMethod('Kaner Participatory')})` },
 ];
 
-export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAgenda }) => {
+export const LibraryView: React.FC<LibraryViewProps> = ({
+  agendaTechIds = [],
+  onOpenTech,
+  onAddToAgenda,
+}) => {
   const [search, setSearch] = useState('');
   const [methodology, setMethodology] = useState<'all' | Methodology>('all');
   const [activity, setActivity] = useState<'all' | ActivityTag>('all');
   const [zone, setZone] = useState<'all' | DiamondZoneId>('all');
   const [family, setFamily] = useState<'all' | TechniqueFamily>('all');
+  const [durationBand, setDurationBand] = useState<DurationBand>('all');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+
+  const inAgendaSet = useMemo(() => new Set(agendaTechIds), [agendaTechIds]);
+
   const toggleCompare = (id: string) =>
     setCompareIds((ids) =>
       ids.includes(id) ? ids.filter((x) => x !== id) : ids.length >= 3 ? [...ids.slice(1), id] : [...ids, id]
@@ -46,10 +63,16 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
       if (activity !== 'all' && !t.activities.includes(activity)) return false;
       if (zone !== 'all' && t.zone !== zone) return false;
       if (family !== 'all' && t.family !== family) return false;
+      if (durationBand === 'quick' && t.duration > 30) return false;
+      if (durationBand === 'standard' && (t.duration <= 30 || t.duration > 50)) return false;
+      if (durationBand === 'deep' && t.duration <= 50) return false;
+      const guide = TECHNIQUE_GUIDES[t.id];
       if (
         q &&
         !`${t.name} ${t.methodology} ${t.family} ${t.summary} ${t.biases.join(' ')} ${t.rumelt} ${t.remoteTip} ${
-          TECHNIQUE_INSIGHTS[t.id]?.bestFor ?? ''
+          t.hybridOrigins?.join(' ') ?? ''
+        } ${TECHNIQUE_INSIGHTS[t.id]?.bestFor ?? ''} ${guide?.overview ?? ''} ${guide?.sequence.position ?? ''} ${
+          guide?.workedExample.title ?? ''
         }`
           .toLowerCase()
           .includes(q)
@@ -58,14 +81,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
       }
       return true;
     });
-  }, [search, methodology, activity, zone, family]);
+  }, [search, methodology, activity, zone, family, durationBand]);
 
   const hasActiveFilter =
     search.trim() !== '' ||
     methodology !== 'all' ||
     activity !== 'all' ||
     zone !== 'all' ||
-    family !== 'all';
+    family !== 'all' ||
+    durationBand !== 'all';
 
   const resetFilters = () => {
     setSearch('');
@@ -73,6 +97,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
     setActivity('all');
     setZone('all');
     setFamily('all');
+    setDurationBand('all');
   };
 
   return (
@@ -82,8 +107,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
           <p className="text-xs font-medium text-[#3730A3]">Learn the methods</p>
           <h1 className="font-display text-2xl font-bold text-slate-900">Technique library</h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Each card says what the technique is best for, one strength and one limitation, and how much it asks
-            of you. Open a card for the full pros and cons, or tick two or three to compare them side by side.
+            Structured Analytic Techniques paired with Design Thinking, Systems Thinking, Liberating Structures,
+            Gamestorming, Sam Kaner, and purpose-built Hybrid exercises. Open any card for its extended guide,
+            sequencing handoffs, and a full worked example.
           </p>
         </div>
         <div className="text-xs font-medium text-slate-500 tabular-nums shrink-0">
@@ -114,15 +140,15 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
           })}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
-          <div className="relative lg:col-span-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+          <div className="relative sm:col-span-2 lg:col-span-3">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               aria-label="Search techniques"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, situation or bias…"
+              placeholder="Search name, bias, example…"
               className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30 focus:border-[#3730A3]"
             />
           </div>
@@ -130,9 +156,9 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
             aria-label="Filter by workshop activity"
             value={activity}
             onChange={(e) => setActivity(e.target.value as 'all' | ActivityTag)}
-            className="lg:col-span-3 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+            className="lg:col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
           >
-            <option value="all">All Workshop Activities</option>
+            <option value="all">All Activities</option>
             <option value="framing">Problem Framing &amp; Discovery</option>
             <option value="assumptions">Challenging Assumptions</option>
             <option value="diagnosis">Competing Explanations &amp; Root Cause</option>
@@ -167,6 +193,17 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
             <option value="Decision Support">Decision Support</option>
             <option value="Participatory Format">Participatory Format</option>
           </select>
+          <select
+            aria-label="Filter by exercise duration"
+            value={durationBand}
+            onChange={(e) => setDurationBand(e.target.value as DurationBand)}
+            className="lg:col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#3730A3]/30"
+          >
+            <option value="all">Any Duration</option>
+            <option value="quick">Quick (≤ 30 min)</option>
+            <option value="standard">Standard (35–50 min)</option>
+            <option value="deep">Deep Dive (55+ min)</option>
+          </select>
           <button
             type="button"
             onClick={resetFilters}
@@ -198,6 +235,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
             const hasBoard = Boolean(SAT_TO_BOARD[t.id]);
             const insight = TECHNIQUE_INSIGHTS[t.id];
             const comparing = compareIds.includes(t.id);
+            const inAgenda = inAgendaSet.has(t.id);
             return (
               <article
                 key={t.id}
@@ -217,7 +255,20 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
                       {t.duration}m
                     </span>
                   </div>
-                  <h3 className="mt-2 font-display text-base font-bold text-slate-900">{t.name}</h3>
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
+                    <h3 className="font-display text-base font-bold text-slate-900">{t.name}</h3>
+                    {inAgenda && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                        <Check className="w-3 h-3" />
+                        In agenda
+                      </span>
+                    )}
+                  </div>
+                  {t.hybridOrigins && t.hybridOrigins.length > 0 && (
+                    <p className="mt-1 text-[11px] font-medium text-[#3730A3] leading-snug">
+                      Hybrid · {t.hybridOrigins.join(' + ')}
+                    </p>
+                  )}
                   {insight ? (
                     <>
                       <p className="mt-1.5 text-xs text-slate-800 font-medium leading-relaxed">{insight.bestFor}</p>
@@ -247,7 +298,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenTech, onAddToAge
                       onClick={() => onOpenTech(t.id)}
                       className="text-xs font-semibold text-[#3730A3] hover:text-[#312E81] transition-colors cursor-pointer"
                     >
-                      Pros, cons &amp; script →
+                      Guide &amp; example →
                     </button>
                     <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 cursor-pointer">
                       <input
